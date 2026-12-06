@@ -79,134 +79,182 @@ with st.sidebar:
         st.toast("Cache cleared. The next run fetches fresh data.")
 
 
-# ---- Main: input -----------------------------------------------------------------------
+# ---- Main -----------------------------------------------------------------------
 
 st.title("FPL Transfer Planner")
 st.caption("Projects points from live FPL data and uses integer programming to find "
            "the best transfers for your squad.")
 
-with st.form("plan"):
-    team_text = st.text_input("FPL team ID", value=default_team_id(), placeholder="e.g. 123456",
-                              help="The number in your FPL points page URL: "
-                                   "fantasy.premierleague.com/entry/<team-id>/event/...")
-    submitted = st.form_submit_button("Run planner", type="primary")
 
-if submitted:
-    team_text = team_text.strip()
-    if not team_text.isdigit():
-        st.error("Enter your team ID as a number, e.g. 123456.")
-        st.stop()
-    refresh = st.session_state.pop("refresh", False)
+def render_database():
+    """Every player's projection, filterable and sortable."""
     try:
-        data = get_player_data(horizon, model_key(), refresh)
-        entry = get_entry(int(team_text), planner.now_costs(data.players), refresh)
-        with st.spinner("Optimising transfers..."):
-            result = planner.plan_transfers(
-                data, entry, free_transfers if override_ft else None,
-                max_transfers, alternatives, bench_weight)
-    except requests.HTTPError as e:
-        code = e.response.status_code if e.response is not None else None
-        if code == 404:
-            st.error(f"No FPL team found with ID {team_text}.")
-        elif code == 503:
-            st.error("The FPL API is down, probably for a gameweek update. Try again later.")
-        else:
-            st.error(f"FPL API error: {e}")
-        st.stop()
+        data = get_player_data(horizon, model_key(), st.session_state.get("refresh", False))
     except requests.RequestException as e:
-        st.error(f"Couldn't reach the FPL API: {e}")
-        st.stop()
-    except RuntimeError as e:
-        st.error(str(e))
-        st.stop()
-    # Keep the result so it stays on screen while the user changes settings. Tag it with
-    # the model version: a code update (e.g. a redeploy) can keep the session alive, and
-    # a result computed by the old model must not be shown as if it were current.
-    st.session_state["result"] = (model_key(), data, result)
+        st.error(f"Couldn't load player data from the FPL API: {e}")
+        return
+    table = planner.players_table(data)
+    st.caption(f"Projections for GW{data.gw}–GW{data.gw + data.horizon - 1}. Change the number "
+               f"of gameweeks in the sidebar. Click a column header to sort.")
 
-saved = st.session_state.get("result")
-if saved is not None and (len(saved) != 3 or saved[0] != model_key()):
-    del st.session_state["result"]
-    st.info("The planner has been updated since your last run. "
-            "Click **Run planner** to see fresh results.")
-    st.stop()
+    c1, c2, c3, c4 = st.columns([2, 3, 2, 2])
+    positions = c1.multiselect("Position", list(planner.POS_ORDER), placeholder="All")
+    teams = c2.multiselect("Team", sorted(table["Team"].unique()), placeholder="All")
+    max_price = c3.slider("Max price (£m)", 3.5, float(table["Price (£m)"].max()),
+                          float(table["Price (£m)"].max()), 0.5)
+    search = c4.text_input("Search player", placeholder="e.g. Salah")
+    available = st.checkbox("Hide players projected 0 (injured, suspended or not playing)",
+                            value=True)
 
-if saved is None:
-    st.info("Enter your team ID and click **Run planner**.")
-    st.stop()
+    view = table[table["Price (£m)"] <= max_price]
+    if positions:
+        view = view[view["Pos"].isin(positions)]
+    if teams:
+        view = view[view["Team"].isin(teams)]
+    if search:
+        view = view[view["Player"].str.contains(search.strip(), case=False, regex=False)]
+    if available:
+        view = view[view["Total xP"] > 0]
 
-_, data, result = saved
-entry, roll, best = result.entry, result.roll, result.best
-h = data.horizon
-
-
-# ---- Summary ---------------------------------------------------------------------------
-
-st.subheader(f"Team {entry.team_id}: planning GW{data.gw}–GW{data.gw + h - 1}")
-c1, c2, c3, c4 = st.columns(4)
-c1.metric("Squad as of", f"GW{entry.current_gw}")
-c2.metric("Bank", gbp(entry.bank))
-c3.metric("Selling value", gbp(sum(entry.selling_price.values())))
-c4.metric("Free transfers", result.free_transfers,
-          help="Overridden in the sidebar" if result.ft_overridden else "Computed from your history")
-with_odds, total = data.odds_fixtures
-if with_odds == total:
-    st.caption(f"Clean sheets and goal expectations use bookmaker odds for all {total} matches.")
-elif with_odds:
-    st.caption(f"Clean sheets and goal expectations use bookmaker odds for {with_odds} of "
-               f"{total} matches; the rest are estimated from xG.")
-else:
-    st.caption("Clean sheets and goal expectations are estimated from xG (no bookmaker odds "
-               "for these gameweeks).")
-for w in entry.warnings:
-    st.warning(w)
-
-money = st.column_config.NumberColumn(format="£%.1fm")
-one_dp = st.column_config.NumberColumn(format="%.1f")
+    st.caption(f"{len(view)} of {len(table)} players")
+    one_dp = st.column_config.NumberColumn(format="%.1f")
+    st.dataframe(view, hide_index=True, width="stretch", height=600,
+                 column_config={"Price (£m)": st.column_config.NumberColumn(format="£%.1fm"),
+                                "Form": one_dp, "PPG": one_dp,
+                                "Total xP": one_dp, "xP/GW": one_dp})
 
 
-# ---- Current squad --------------------------------------------------------------------
+def render_planner():
+    """Team ID form, then the planner results. Returns early when there is nothing to show."""
+    with st.form("plan"):
+        team_text = st.text_input("FPL team ID", value=default_team_id(), placeholder="e.g. 123456",
+                                  help="The number in your FPL points page URL: "
+                                       "fantasy.premierleague.com/entry/<team-id>/event/...")
+        submitted = st.form_submit_button("Run planner", type="primary")
 
-st.header("Current squad")
-xi_pts, bench_pts = planner.lineup_points(result.current)
-st.caption(f"Best lineup with no transfers ({planner.formation(result.current)}). "
-           f"Price is your selling price. xP/GW is each player's average projected points "
-           f"per gameweek over the next {h}. Projected {xi_pts:.1f} pts over {h} GWs for the XI "
-           f"including captain ({xi_pts / h:.1f}/GW); bench {bench_pts:.1f}.")
-st.dataframe(planner.squad_table(result.current, data.fx_str, h, price_col="sell"),
-             hide_index=True, width="stretch",
-             column_config={"Price (£m)": money, "xP/GW": one_dp})
+    if submitted:
+        team_text = team_text.strip()
+        if not team_text.isdigit():
+            st.error("Enter your team ID as a number, e.g. 123456.")
+            return
+        refresh = st.session_state.pop("refresh", False)
+        try:
+            data = get_player_data(horizon, model_key(), refresh)
+            entry = get_entry(int(team_text), planner.now_costs(data.players), refresh)
+            with st.spinner("Optimising transfers..."):
+                result = planner.plan_transfers(
+                    data, entry, free_transfers if override_ft else None,
+                    max_transfers, alternatives, bench_weight)
+        except requests.HTTPError as e:
+            code = e.response.status_code if e.response is not None else None
+            if code == 404:
+                st.error(f"No FPL team found with ID {team_text}.")
+            elif code == 503:
+                st.error("The FPL API is down, probably for a gameweek update. Try again later.")
+            else:
+                st.error(f"FPL API error: {e}")
+            return
+        except requests.RequestException as e:
+            st.error(f"Couldn't reach the FPL API: {e}")
+            return
+        except RuntimeError as e:
+            st.error(str(e))
+            return
+        # Keep the result so it stays on screen while the user changes settings. Tag it with
+        # the model version: a code update (e.g. a redeploy) can keep the session alive, and
+        # a result computed by the old model must not be shown as if it were current.
+        st.session_state["result"] = (model_key(), data, result)
+
+    saved = st.session_state.get("result")
+    if saved is not None and (len(saved) != 3 or saved[0] != model_key()):
+        del st.session_state["result"]
+        st.info("The planner has been updated since your last run. "
+                "Click **Run planner** to see fresh results.")
+        return
+
+    if saved is None:
+        st.info("Enter your team ID and click **Run planner**.")
+        return
+
+    _, data, result = saved
+    entry, roll, best = result.entry, result.roll, result.best
+    h = data.horizon
 
 
-# ---- Transfer options -------------------------------------------------------------------
+    # ---- Summary ---------------------------------------------------------------------------
 
-st.header("Transfer options")
-st.caption(f"Gain is projected lineup points compared with making no transfers, over {h} GWs. "
-           "Net includes the −4 hit for each transfer beyond your free ones.")
-st.dataframe(planner.options_table(result), hide_index=True, width="stretch",
-             column_config={"Gain": st.column_config.NumberColumn(format="%+.1f"),
-                            "Net": st.column_config.NumberColumn(format="%+.1f"),
-                            "Bank after (£m)": money})
+    st.subheader(f"Team {entry.team_id}: planning GW{data.gw}–GW{data.gw + h - 1}")
+    c1, c2, c3, c4 = st.columns(4)
+    c1.metric("Squad as of", f"GW{entry.current_gw}")
+    c2.metric("Bank", gbp(entry.bank))
+    c3.metric("Selling value", gbp(sum(entry.selling_price.values())))
+    c4.metric("Free transfers", result.free_transfers,
+              help="Overridden in the sidebar" if result.ft_overridden else "Computed from your history")
+    with_odds, total = data.odds_fixtures
+    if with_odds == total:
+        st.caption(f"Clean sheets and goal expectations use bookmaker odds for all {total} matches.")
+    elif with_odds:
+        st.caption(f"Clean sheets and goal expectations use bookmaker odds for {with_odds} of "
+                   f"{total} matches; the rest are estimated from xG.")
+    else:
+        st.caption("Clean sheets and goal expectations are estimated from xG (no bookmaker odds "
+                   "for these gameweeks).")
+    for w in entry.warnings:
+        st.warning(w)
+
+    money = st.column_config.NumberColumn(format="£%.1fm")
+    one_dp = st.column_config.NumberColumn(format="%.1f")
 
 
-# ---- Recommendation ---------------------------------------------------------------------
+    # ---- Current squad --------------------------------------------------------------------
 
-st.header("Recommended transfers")
-if best.n_transfers == 0:
-    st.success("**Roll your transfer.** No move beats doing nothing over this horizon.")
-else:
-    s = "s" if best.n_transfers > 1 else ""
-    nft = result.next_free_transfers
-    st.success(f"**Make {best.n_transfers} transfer{s}**: net {best.net - roll.net:+.1f} pts "
-               f"over {h} GWs. You'll have {nft} free transfer{'s' if nft > 1 else ''} next week.")
-    st.dataframe(planner.recommendation_table(result, data.fx_str, h), hide_index=True,
-                 width="stretch",
-                 column_config={"Sell (£m)": money, "Buy (£m)": money,
-                                "Out xP/GW": one_dp, "In xP/GW": one_dp})
-    new_squad = best.squad.assign(value=best.squad["buy_cost"] / 10)
-    xi_pts, bench_pts = planner.lineup_points(new_squad)
-    with st.expander(f"New squad ({planner.formation(new_squad)}): {xi_pts:.1f} pts for the XI"):
-        st.caption("Price is your selling price for players you keep and the buy price for new ones.")
-        st.dataframe(planner.squad_table(new_squad, data.fx_str, h, price_col="value"),
-                     hide_index=True, width="stretch",
-                     column_config={"Price (£m)": money, "xP/GW": one_dp})
+    st.header("Current squad")
+    xi_pts, bench_pts = planner.lineup_points(result.current)
+    st.caption(f"Best lineup with no transfers ({planner.formation(result.current)}). "
+               f"Price is your selling price. xP/GW is each player's average projected points "
+               f"per gameweek over the next {h}. Projected {xi_pts:.1f} pts over {h} GWs for the XI "
+               f"including captain ({xi_pts / h:.1f}/GW); bench {bench_pts:.1f}.")
+    st.dataframe(planner.squad_table(result.current, data.fx_str, h, price_col="sell"),
+                 hide_index=True, width="stretch",
+                 column_config={"Price (£m)": money, "xP/GW": one_dp})
+
+
+    # ---- Transfer options -------------------------------------------------------------------
+
+    st.header("Transfer options")
+    st.caption(f"Gain is projected lineup points compared with making no transfers, over {h} GWs. "
+               "Net includes the −4 hit for each transfer beyond your free ones.")
+    st.dataframe(planner.options_table(result), hide_index=True, width="stretch",
+                 column_config={"Gain": st.column_config.NumberColumn(format="%+.1f"),
+                                "Net": st.column_config.NumberColumn(format="%+.1f"),
+                                "Bank after (£m)": money})
+
+
+    # ---- Recommendation ---------------------------------------------------------------------
+
+    st.header("Recommended transfers")
+    if best.n_transfers == 0:
+        st.success("**Roll your transfer.** No move beats doing nothing over this horizon.")
+    else:
+        s = "s" if best.n_transfers > 1 else ""
+        nft = result.next_free_transfers
+        st.success(f"**Make {best.n_transfers} transfer{s}**: net {best.net - roll.net:+.1f} pts "
+                   f"over {h} GWs. You'll have {nft} free transfer{'s' if nft > 1 else ''} next week.")
+        st.dataframe(planner.recommendation_table(result, data.fx_str, h), hide_index=True,
+                     width="stretch",
+                     column_config={"Sell (£m)": money, "Buy (£m)": money,
+                                    "Out xP/GW": one_dp, "In xP/GW": one_dp})
+        new_squad = best.squad.assign(value=best.squad["buy_cost"] / 10)
+        xi_pts, bench_pts = planner.lineup_points(new_squad)
+        with st.expander(f"New squad ({planner.formation(new_squad)}): {xi_pts:.1f} pts for the XI"):
+            st.caption("Price is your selling price for players you keep and the buy price for new ones.")
+            st.dataframe(planner.squad_table(new_squad, data.fx_str, h, price_col="value"),
+                         hide_index=True, width="stretch",
+                         column_config={"Price (£m)": money, "xP/GW": one_dp})
+
+
+tab_plan, tab_db = st.tabs(["Transfer planner", "Player database"])
+with tab_db:
+    render_database()
+with tab_plan:
+    render_planner()

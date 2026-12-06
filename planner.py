@@ -153,6 +153,23 @@ def squad_table(squad: pd.DataFrame, fx_str: dict[int, str], horizon: int,
     }).reset_index(drop=True)
 
 
+def players_table(data: PlayerData) -> pd.DataFrame:
+    """Every player with his projection over the window, best total xP first."""
+    p = data.players.assign(pos_order=data.players["position"].map(POS_ORDER)).sort_values(
+        ["xp", "pos_order"], ascending=[False, True])
+    return pd.DataFrame({
+        "Player": p["web_name"],
+        "Team": p["team_name"],
+        "Pos": p["position"],
+        "Price (£m)": p["price"],
+        "Form": p["form"],
+        "PPG": p["points_per_game"],
+        "Total xP": p["xp"],
+        "xP/GW": p["xp"] / data.horizon,
+        "Fixtures": p["team"].map(data.fx_str).fillna("-"),
+    }).reset_index(drop=True)
+
+
 def options_table(result: TransferResult) -> pd.DataFrame:
     """Every plan considered, ranked by net points gained versus rolling."""
     roll = result.roll

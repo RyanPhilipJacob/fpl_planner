@@ -39,6 +39,8 @@ streamlit run app.py
 
 It opens at http://localhost:8501. Enter your team ID (pre-filled from `config.json` if you have one) and click **Run planner** to see your current squad, every transfer option considered and the recommended moves. The sidebar has the same settings as the command-line flags.
 
+The **Player database** tab lists every player with team, position, price, form, points per game, total and per-gameweek xP and upcoming fixtures. You can sort by any column and filter by position, team, maximum price or name. It doesn't need a team ID.
+
 API responses are cached for an hour, so re-running or changing settings doesn't refetch. Use **Refresh FPL data** in the sidebar to fetch fresh data.
 
 ## How points are projected
