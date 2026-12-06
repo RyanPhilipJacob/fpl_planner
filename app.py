@@ -26,12 +26,14 @@ st.set_page_config(page_title="FPL Transfer Planner", page_icon="⚽", layout="w
 # settings doesn't hit the FPL API again. `refresh` bypasses fpl_data's on-disk cache.
 
 def model_key() -> str:
-    """Hash of the projection code, so editing the model invalidates cached projections.
+    """Hash of the projection code and odds file, so editing either invalidates cached
+    projections.
 
     Streamlit only drops a cache when the cached function's own source changes, not
     when code it calls in another module does.
     """
-    src = b"".join(Path(m.__file__).read_bytes() for m in (fpl_data, planner))
+    files = [Path(fpl_data.__file__), Path(planner.__file__), fpl_data.ODDS_PATH]
+    src = b"".join(f.read_bytes() for f in files if f.exists())
     return hashlib.sha256(src).hexdigest()[:12]
 
 
@@ -147,6 +149,15 @@ c2.metric("Bank", gbp(entry.bank))
 c3.metric("Selling value", gbp(sum(entry.selling_price.values())))
 c4.metric("Free transfers", result.free_transfers,
           help="Overridden in the sidebar" if result.ft_overridden else "Computed from your history")
+with_odds, total = data.odds_fixtures
+if with_odds == total:
+    st.caption(f"Clean sheets and goal expectations use bookmaker odds for all {total} matches.")
+elif with_odds:
+    st.caption(f"Clean sheets and goal expectations use bookmaker odds for {with_odds} of "
+               f"{total} matches; the rest are estimated from xG.")
+else:
+    st.caption("Clean sheets and goal expectations are estimated from xG (no bookmaker odds "
+               "for these gameweeks).")
 for w in entry.warnings:
     st.warning(w)
 

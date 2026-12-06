@@ -61,6 +61,27 @@ FWD = appearance + (m/90) × A × (4 × xG/90 + 3 × xA/90) + bonus
 - **E(saves)**: saves per 90 × m/90 × the opponent's attack, with the same home/away tweak.
 - **Bonus**: bonus points per 90 × m/90.
 
+### Bookmaker odds
+
+If `odds.csv` has bookmaker figures for a fixture, they replace the xG estimates for that fixture:
+
+| Term | From the odds |
+|---|---|
+| P(CS) | the team's clean-sheet probability |
+| E(GC) | the opponent's expected goals |
+| A | the team's expected goals ÷ its season xG per 90, so a player's xG and xA scale to the bookmakers' view of his team |
+| E(saves) | scaled by the opponent's expected goals ÷ the league-average xG per 90 |
+
+Fixtures with no odds use the xG estimates, so a horizon past the last gameweek in the file still works. The file has one row per team per match:
+
+```
+gw,team,opp,home,goals,cs
+15,BOU,ARS,A,0.94,0.14
+15,ARS,BOU,H,1.91,0.38
+```
+
+Team names are FPL short names, `goals` is that team's expected goals and `cs` its clean-sheet probability (0–1, or a percentage). Update it each week as the odds move. The command-line output and the app say how many matches use odds.
+
 Team figures are built from players, since FPL has no team-level xG: a team's goalkeepers give its xG conceded and matches played, and all its players' xG gives its attack. The weights are hand-picked defaults, not fitted to data. The model lives in `project_points` in `fpl_data.py` and can be swapped out without touching the optimizer.
 
 ## Files

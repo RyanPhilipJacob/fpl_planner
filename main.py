@@ -124,7 +124,9 @@ def main() -> None:
 
     data = planner.load_player_data(args.horizon, args.refresh)
 
-    print(f"FPL planner  |  {len(data.players)} players  |  planning GW{data.gw}-GW{data.gw + args.horizon - 1}")
+    with_odds, total = data.odds_fixtures
+    print(f"FPL planner  |  {len(data.players)} players  |  planning GW{data.gw}-GW{data.gw + args.horizon - 1}"
+          f"  |  bookmaker odds for {with_odds}/{total} matches")
     if args.team and not args.fresh:
         run_transfer_planner(args, data)
     else:

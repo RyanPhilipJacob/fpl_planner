@@ -11,6 +11,7 @@ import requests
 
 BASE_URL = "https://fantasy.premierleague.com/api"
 CACHE_DIR = Path(__file__).parent / "data"
+ODDS_PATH = Path(__file__).parent / "odds.csv"   # optional bookmaker odds per fixture
 CACHE_TTL_SECONDS = 60 * 60  # refresh at most hourly
 POSITIONS = {1: "GKP", 2: "DEF", 3: "MID", 4: "FWD"}
 HOME_ADJ, AWAY_ADJ = 1.05, 0.95   # small home/away tweak to attacking output
@@ -123,35 +124,82 @@ def poisson_at_least(mu: pd.Series, k: int) -> pd.Series:
     return (1 - below).clip(lower=0.0)
 
 
-def fixture_terms(fixtures: pd.DataFrame, strengths: pd.DataFrame) -> pd.DataFrame:
+def load_odds(bootstrap: dict, path: Path = ODDS_PATH) -> pd.DataFrame:
+    """Bookmaker odds per team per fixture, from a CSV with columns
+    gw, team, opp, home, goals, cs  (FPL short names; goals = the team's expected goals,
+    cs = its clean-sheet probability, 0-1). Returns team/opp as FPL ids. Empty if no file.
+    """
+    cols = ["gw", "team", "opp", "goals", "cs"]
+    if not path.exists():
+        return pd.DataFrame(columns=cols)
+    odds = pd.read_csv(path)
+    ids = {t["short_name"]: t["id"] for t in bootstrap["teams"]}
+    unknown = sorted(set(odds["team"]).union(odds["opp"]) - set(ids))
+    if unknown:
+        raise ValueError(f"{path.name}: unknown team names {unknown}; use FPL short names "
+                         f"like {', '.join(sorted(ids)[:4])}")
+    odds["team"], odds["opp"] = odds["team"].map(ids), odds["opp"].map(ids)
+    if odds["cs"].max() > 1:
+        odds["cs"] = odds["cs"] / 100          # accept percentages too
+    return odds[cols]
+
+
+def fixture_odds(fixtures: pd.DataFrame, odds: pd.DataFrame | None) -> pd.DataFrame:
+    """fixtures plus the bookmaker columns that match each one (NaN where there are none):
+    goals_for = the team's expected goals, goals_against = the opponent's, cs = P(CS)."""
+    fx = fixtures.copy()
+    if odds is None or odds.empty:
+        fx["goals_for"] = fx["goals_against"] = fx["cs"] = np.nan
+        return fx
+    own = odds.rename(columns={"goals": "goals_for"})
+    opp = odds.rename(columns={"team": "opp", "opp": "team", "goals": "goals_against"})
+    fx = fx.merge(own[["gw", "team", "opp", "goals_for", "cs"]], on=["gw", "team", "opp"], how="left")
+    return fx.merge(opp[["gw", "team", "opp", "goals_against"]], on=["gw", "team", "opp"], how="left")
+
+
+def odds_coverage(fixtures: pd.DataFrame, odds: pd.DataFrame | None) -> tuple[int, int]:
+    """(fixtures in the window with bookmaker odds, fixtures in the window), counting matches."""
+    fx = fixture_odds(fixtures, odds)
+    return int(fx["cs"].notna().sum()) // 2, len(fx) // 2
+
+
+def fixture_terms(fixtures: pd.DataFrame, strengths: pd.DataFrame,
+                  odds: pd.DataFrame | None = None) -> pd.DataFrame:
     """Per team, sums over its fixtures in the window of the per-fixture model inputs.
 
-    A      = opponent's defensive weakness x home/away tweak (scales goals and assists)
-    lam    = expected goals conceded = own xG conceded per 90 x opponent's attack ratio,
-             with the home/away tweak reversed (teams concede less at home)
-    p_cs   = P(clean sheet) = exp(-lam), treating goals conceded as Poisson
-    opp_att = opponent's attack ratio x home/away tweak (scales shots, so saves)
+    Where bookmaker odds exist for a fixture they're used; otherwise the xG estimate:
+      A       goals/assists multiplier: bookmaker expected goals / the team's xG per 90;
+              else opponent's defensive weakness x home/away tweak
+      lam     expected goals conceded: the opponent's bookmaker expected goals;
+              else own xG conceded per 90 x opponent's attack ratio x reversed tweak
+      p_cs    P(clean sheet): bookmaker probability; else exp(-lam) (Poisson)
+      opp_att opponent's attack (scales saves): opponent's bookmaker expected goals /
+              league-average xG per 90; else opponent's attack ratio x tweak
     """
     cols = ["n", "A", "lam", "p_cs", "opp_att"]
     if fixtures.empty:
         return pd.DataFrame(columns=cols, dtype=float)
-    att_venue = fixtures["home"].map({True: HOME_ADJ, False: AWAY_ADJ})
-    def_venue = fixtures["home"].map({True: AWAY_ADJ, False: HOME_ADJ})
-    opp_att = fixtures["opp"].map(strengths["attack"]).fillna(1.0)
-    lam = fixtures["team"].map(strengths["xgc90"]).fillna(strengths["xgc90"].mean()) \
-        * opp_att * def_venue
-    fx = pd.DataFrame({
-        "team": fixtures["team"],
+    fx = fixture_odds(fixtures, odds)
+    att_venue = fx["home"].map({True: HOME_ADJ, False: AWAY_ADJ})
+    def_venue = fx["home"].map({True: AWAY_ADJ, False: HOME_ADJ})
+    opp_attack = fx["opp"].map(strengths["attack"]).fillna(1.0)
+    est_lam = fx["team"].map(strengths["xgc90"]).fillna(strengths["xgc90"].mean())         * opp_attack * def_venue
+    lam = fx["goals_against"].fillna(est_lam)
+    terms = pd.DataFrame({
+        "team": fx["team"],
         "n": 1.0,
-        "A": fixtures["opp"].map(strengths["weakness"]).fillna(1.0) * att_venue,
+        "A": (fx["goals_for"] / fx["team"].map(strengths["xg90"])).fillna(
+            fx["opp"].map(strengths["weakness"]).fillna(1.0) * att_venue),
         "lam": lam,
-        "p_cs": np.exp(-lam),
-        "opp_att": opp_att * def_venue,         # opponent away when we're home: x0.95
+        "p_cs": fx["cs"].fillna(np.exp(-lam)),
+        "opp_att": (fx["goals_against"] / strengths["xg90"].mean()).fillna(
+            opp_attack * def_venue),           # opponent away when we're home: x0.95
     })
-    return fx.groupby("team")[cols].sum()
+    return terms.groupby("team")[cols].sum()
 
 
-def project_points(players: pd.DataFrame, fixtures: pd.DataFrame, gws_played: int) -> pd.DataFrame:
+def project_points(players: pd.DataFrame, fixtures: pd.DataFrame, gws_played: int,
+                   odds: pd.DataFrame | None = None) -> pd.DataFrame:
     """Projected total points over the fixture window, in column `xp`.
 
     Per fixture, summed over the window (double gameweeks count twice, blanks zero):
@@ -170,6 +218,8 @@ def project_points(players: pd.DataFrame, fixtures: pd.DataFrame, gws_played: in
     DC         = 2 * P(plays) * P(defensive actions in a match >= threshold), Poisson
     E(saves)   = saves per 90 x (m/90) x opponent's attack ratio
     bonus      = bonus points per 90 x (m/90)
+    Where `odds` has bookmaker figures for a fixture, they replace A, E(GC), P(CS) and the
+    opponent's attack for that fixture (see fixture_terms).
     availability = chance_of_playing_next_round (0 if injured/suspended/gone).
     """
     df = players.copy()
@@ -207,7 +257,7 @@ def project_points(players: pd.DataFrame, fixtures: pd.DataFrame, gws_played: in
     attack90 = attack90.where(pos != "GKP", 0.0)   # the GK formula has no attacking term
 
     # --- Opponent-dependent terms, summed over each team's fixtures ------------------
-    fx = fixture_terms(fixtures, team_strengths(df))
+    fx = fixture_terms(fixtures, team_strengths(df), odds)
     team = lambda col: df["team"].map(fx[col]).fillna(0.0)
     df["n_fixtures"] = team("n").astype(int)
     df["attack_factor"] = team("A")      # sum of A

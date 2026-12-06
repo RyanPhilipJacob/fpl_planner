@@ -22,6 +22,7 @@ class PlayerData:
     fx_str: dict[int, str]     # team id -> fixtures in the window, e.g. "CHE(H) bou(a)"
     gw: int                    # first gameweek of the window
     horizon: int               # gameweeks in the window
+    odds_fixtures: tuple[int, int] = (0, 0)   # (matches with bookmaker odds, matches in window)
 
 
 @dataclass
@@ -48,9 +49,11 @@ def load_player_data(horizon: int = 5, refresh: bool = False) -> PlayerData:
     bootstrap = fpl_data.fetch_bootstrap(refresh)
     gw = fpl_data.next_gameweek(bootstrap)
     fixtures = fpl_data.fixture_table(fpl_data.fetch_fixtures(refresh), gw, horizon)
+    odds = fpl_data.load_odds(bootstrap)
     players = fpl_data.project_points(fpl_data.load_players(bootstrap), fixtures,
-                                      fpl_data.finished_gameweeks(bootstrap))
-    return PlayerData(players, fpl_data.fixture_strings(bootstrap, fixtures), gw, horizon)
+                                      fpl_data.finished_gameweeks(bootstrap), odds)
+    return PlayerData(players, fpl_data.fixture_strings(bootstrap, fixtures), gw, horizon,
+                      fpl_data.odds_coverage(fixtures, odds))
 
 
 def now_costs(players: pd.DataFrame) -> dict[int, int]:
