@@ -1,0 +1,180 @@
+"""Streamlit front end for the FPL transfer planner.
+
+Run with:  streamlit run app.py
+All planning logic lives in planner.py; this file only gathers input and shows results.
+"""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import requests
+import streamlit as st
+
+import planner
+
+CACHE_TTL = 60 * 60  # seconds; FPL data changes slowly outside deadlines
+CONFIG_PATH = Path(__file__).parent / "config.json"
+
+st.set_page_config(page_title="FPL Transfer Planner", page_icon="⚽", layout="wide")
+
+
+# ---- Cached API calls ----------------------------------------------------------------
+# st.cache_data keeps results in memory across reruns, so clicking buttons or changing
+# settings doesn't hit the FPL API again. `refresh` bypasses fpl_data's on-disk cache.
+
+@st.cache_data(ttl=CACHE_TTL, show_spinner="Fetching players and fixtures...")
+def get_player_data(horizon: int, refresh: bool = False) -> planner.PlayerData:
+    return planner.load_player_data(horizon, refresh)
+
+
+@st.cache_data(ttl=CACHE_TTL, show_spinner="Fetching your team...")
+def get_entry(team_id: int, _now_cost: dict[int, int], refresh: bool = False):
+    # Leading underscore: Streamlit doesn't hash _now_cost into the cache key.
+    return planner.load_entry(team_id, _now_cost, refresh)
+
+
+def default_team_id() -> str:
+    if CONFIG_PATH.exists():
+        team_id = json.loads(CONFIG_PATH.read_text(encoding="utf-8")).get("team_id")
+        return str(team_id) if team_id else ""
+    return ""
+
+
+def gbp(tenths: int | float) -> str:
+    return f"£{tenths / 10:.1f}m"
+
+
+# ---- Sidebar: settings ---------------------------------------------------------------
+
+with st.sidebar:
+    st.header("Settings")
+    horizon = st.slider("Gameweeks to plan over", 1, 8, 5)
+    max_transfers = st.slider("Most transfers to consider", 0, 4, 2)
+    alternatives = st.slider("Options per transfer count", 1, 5, 3)
+    override_ft = st.checkbox("Override free transfers",
+                              help="Transfers made since the last deadline aren't in the public "
+                                   "API yet. Set your real count here if it has changed.")
+    free_transfers = st.number_input("Free transfers", 0, 5, 1, disabled=not override_ft)
+    bench_weight = st.slider("Bench weight", 0.0, 1.0, 0.1, 0.05,
+                             help="How much bench points count compared with starters.")
+    st.divider()
+    if st.button("Refresh FPL data", help="Clear the cache and fetch fresh data on the next run."):
+        st.cache_data.clear()
+        st.session_state["refresh"] = True
+        st.toast("Cache cleared. The next run fetches fresh data.")
+
+
+# ---- Main: input -----------------------------------------------------------------------
+
+st.title("FPL Transfer Planner")
+st.caption("Projects points from live FPL data and uses integer programming to find "
+           "the best transfers for your squad.")
+
+with st.form("plan"):
+    team_text = st.text_input("FPL team ID", value=default_team_id(), placeholder="e.g. 123456",
+                              help="The number in your FPL points page URL: "
+                                   "fantasy.premierleague.com/entry/<team-id>/event/...")
+    submitted = st.form_submit_button("Run planner", type="primary")
+
+if submitted:
+    team_text = team_text.strip()
+    if not team_text.isdigit():
+        st.error("Enter your team ID as a number, e.g. 123456.")
+        st.stop()
+    refresh = st.session_state.pop("refresh", False)
+    try:
+        data = get_player_data(horizon, refresh)
+        entry = get_entry(int(team_text), planner.now_costs(data.players), refresh)
+        with st.spinner("Optimising transfers..."):
+            result = planner.plan_transfers(
+                data, entry, free_transfers if override_ft else None,
+                max_transfers, alternatives, bench_weight)
+    except requests.HTTPError as e:
+        code = e.response.status_code if e.response is not None else None
+        if code == 404:
+            st.error(f"No FPL team found with ID {team_text}.")
+        elif code == 503:
+            st.error("The FPL API is down, probably for a gameweek update. Try again later.")
+        else:
+            st.error(f"FPL API error: {e}")
+        st.stop()
+    except requests.RequestException as e:
+        st.error(f"Couldn't reach the FPL API: {e}")
+        st.stop()
+    except RuntimeError as e:
+        st.error(str(e))
+        st.stop()
+    # Keep the result so it stays on screen while the user changes settings.
+    st.session_state["result"] = (data, result)
+
+if "result" not in st.session_state:
+    st.info("Enter your team ID and click **Run planner**.")
+    st.stop()
+
+data, result = st.session_state["result"]
+entry, roll, best = result.entry, result.roll, result.best
+h = data.horizon
+
+
+# ---- Summary ---------------------------------------------------------------------------
+
+st.subheader(f"Team {entry.team_id}: planning GW{data.gw}–GW{data.gw + h - 1}")
+c1, c2, c3, c4 = st.columns(4)
+c1.metric("Squad as of", f"GW{entry.current_gw}")
+c2.metric("Bank", gbp(entry.bank))
+c3.metric("Selling value", gbp(sum(entry.selling_price.values())))
+c4.metric("Free transfers", result.free_transfers,
+          help="Overridden in the sidebar" if result.ft_overridden else "Computed from your history")
+for w in entry.warnings:
+    st.warning(w)
+
+money = st.column_config.NumberColumn(format="£%.1fm")
+one_dp = st.column_config.NumberColumn(format="%.1f")
+
+
+# ---- Current squad --------------------------------------------------------------------
+
+st.header("Current squad")
+xi_pts, bench_pts = planner.lineup_points(result.current)
+st.caption(f"Best lineup with no transfers ({planner.formation(result.current)}). "
+           f"Price is your selling price. xP/GW is each player's average projected points "
+           f"per gameweek over the next {h}. Projected {xi_pts:.1f} pts over {h} GWs for the XI "
+           f"including captain ({xi_pts / h:.1f}/GW); bench {bench_pts:.1f}.")
+st.dataframe(planner.squad_table(result.current, data.fx_str, h, price_col="sell"),
+             hide_index=True, width="stretch",
+             column_config={"Price (£m)": money, "xP/GW": one_dp})
+
+
+# ---- Transfer options -------------------------------------------------------------------
+
+st.header("Transfer options")
+st.caption(f"Gain is projected lineup points compared with making no transfers, over {h} GWs. "
+           "Net includes the −4 hit for each transfer beyond your free ones.")
+st.dataframe(planner.options_table(result), hide_index=True, width="stretch",
+             column_config={"Gain": st.column_config.NumberColumn(format="%+.1f"),
+                            "Net": st.column_config.NumberColumn(format="%+.1f"),
+                            "Bank after (£m)": money})
+
+
+# ---- Recommendation ---------------------------------------------------------------------
+
+st.header("Recommended transfers")
+if best.n_transfers == 0:
+    st.success("**Roll your transfer.** No move beats doing nothing over this horizon.")
+else:
+    s = "s" if best.n_transfers > 1 else ""
+    nft = result.next_free_transfers
+    st.success(f"**Make {best.n_transfers} transfer{s}**: net {best.net - roll.net:+.1f} pts "
+               f"over {h} GWs. You'll have {nft} free transfer{'s' if nft > 1 else ''} next week.")
+    st.dataframe(planner.recommendation_table(result, data.fx_str, h), hide_index=True,
+                 width="stretch",
+                 column_config={"Sell (£m)": money, "Buy (£m)": money,
+                                "Out xP/GW": one_dp, "In xP/GW": one_dp})
+    new_squad = best.squad.assign(value=best.squad["buy_cost"] / 10)
+    xi_pts, bench_pts = planner.lineup_points(new_squad)
+    with st.expander(f"New squad ({planner.formation(new_squad)}): {xi_pts:.1f} pts for the XI"):
+        st.caption("Price is your selling price for players you keep and the buy price for new ones.")
+        st.dataframe(planner.squad_table(new_squad, data.fx_str, h, price_col="value"),
+                     hide_index=True, width="stretch",
+                     column_config={"Price (£m)": money, "xP/GW": one_dp})

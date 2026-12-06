@@ -29,6 +29,18 @@ python main.py --refresh              # skip the 1-hour API cache
 
 Run `python main.py --help` for all options.
 
+## Web app
+
+The same planner runs as a Streamlit app:
+
+```
+streamlit run app.py
+```
+
+It opens at http://localhost:8501. Enter your team ID (pre-filled from `config.json` if you have one) and click **Run planner** to see your current squad, every transfer option considered and the recommended moves. The sidebar has the same settings as the command-line flags.
+
+API responses are cached for an hour, so re-running or changing settings doesn't refetch. Use **Refresh FPL data** in the sidebar to fetch fresh data.
+
 ## How points are projected
 
 Each player's **xP** is their projected total over the planning window (default: the next 5 gameweeks):
@@ -48,6 +60,8 @@ The weights are hand-picked defaults, not fitted to data. The model lives in `pr
 | File | What it does |
 |---|---|
 | `main.py` | Command-line entry point and output |
+| `app.py` | Streamlit web app |
+| `planner.py` | Planning logic shared by the CLI and web app |
 | `fpl_data.py` | Fetches and caches API data, builds xP projections |
 | `fpl_entry.py` | Loads a team's squad, bank, free transfers and selling prices |
 | `optimizer.py` | Squad and transfer optimizer (PuLP / CBC) |
