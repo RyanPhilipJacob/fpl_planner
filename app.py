@@ -117,14 +117,23 @@ if submitted:
     except RuntimeError as e:
         st.error(str(e))
         st.stop()
-    # Keep the result so it stays on screen while the user changes settings.
-    st.session_state["result"] = (data, result)
+    # Keep the result so it stays on screen while the user changes settings. Tag it with
+    # the model version: a code update (e.g. a redeploy) can keep the session alive, and
+    # a result computed by the old model must not be shown as if it were current.
+    st.session_state["result"] = (model_key(), data, result)
 
-if "result" not in st.session_state:
+saved = st.session_state.get("result")
+if saved is not None and (len(saved) != 3 or saved[0] != model_key()):
+    del st.session_state["result"]
+    st.info("The planner has been updated since your last run. "
+            "Click **Run planner** to see fresh results.")
+    st.stop()
+
+if saved is None:
     st.info("Enter your team ID and click **Run planner**.")
     st.stop()
 
-data, result = st.session_state["result"]
+_, data, result = saved
 entry, roll, best = result.entry, result.roll, result.best
 h = data.horizon
 
