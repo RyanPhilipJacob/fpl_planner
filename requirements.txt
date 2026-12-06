@@ -1,4 +1,4 @@
-requests>=2.31
-pandas>=2.0
-pulp>=2.7
-streamlit>=1.50
+requests==2.34.2
+pandas==3.1.2
+pulp== 3.3.2
+streamlit==1.68.0
