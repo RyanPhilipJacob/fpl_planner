@@ -1,0 +1,60 @@
+# FPL Transfer Planner
+
+A command-line tool for Fantasy Premier League. It pulls live player and fixture data from the official FPL API, projects points over the next few gameweeks, and uses integer programming to:
+
+- **Suggest transfers** for your team: the best 0, 1 or 2 moves, accounting for your bank, selling prices, saved free transfers and the −4 point hit for extra transfers.
+- **Build a squad from scratch**: the best 15 players under £100m, with 2 GK / 5 DEF / 5 MID / 3 FWD, at most 3 per club, plus the best starting XI and captain.
+
+## Setup
+
+Requires Python 3.10+.
+
+```
+pip install -r requirements.txt
+cp config.example.json config.json   # then put your FPL team ID in it
+```
+
+Your team ID is the number in the URL of your FPL points page: `fantasy.premierleague.com/entry/<team-id>/event/...`
+
+## Usage
+
+```
+python main.py                        # transfer suggestions for the team in config.json
+python main.py --team 123456          # any other team
+python main.py --fresh                # best £100m squad from scratch
+python main.py --horizon 3            # plan over 3 gameweeks instead of 5
+python main.py --free-transfers 1 --max-transfers 3 --alternatives 5
+python main.py --refresh              # skip the 1-hour API cache
+```
+
+Run `python main.py --help` for all options.
+
+## How points are projected
+
+Each player's **xP** is their projected total over the planning window (default: the next 5 gameweeks):
+
+```
+xP = (0.6 × points per game + 0.4 × form) × availability × minutes share × fixture factor
+```
+
+- **Availability**: FPL's chance-of-playing figure; 0 for injured or suspended players.
+- **Minutes share**: minutes played ÷ minutes available this season, capped at 1.
+- **Fixture factor**: one value per fixture, summed. Each fixture's difficulty rating (1–5) moves it ±10% from 1.0, so a double gameweek counts twice and a blank counts zero.
+
+The weights are hand-picked defaults, not fitted to data. The model lives in `project_points` in `fpl_data.py` and can be swapped out without touching the optimizer.
+
+## Files
+
+| File | What it does |
+|---|---|
+| `main.py` | Command-line entry point and output |
+| `fpl_data.py` | Fetches and caches API data, builds xP projections |
+| `fpl_entry.py` | Loads a team's squad, bank, free transfers and selling prices |
+| `optimizer.py` | Squad and transfer optimizer (PuLP / CBC) |
+
+## Limitations
+
+- Transfers made before the upcoming deadline aren't visible in the public API until the deadline passes. Use `--free-transfers` if your count has changed.
+- The planner keeps one starting XI for the whole window rather than changing the lineup each week.
+- Selling prices are reconstructed from transfer history, since the public API doesn't publish them.
+- It doesn't value saving a free transfer for later weeks.
