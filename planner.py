@@ -48,10 +48,13 @@ def load_player_data(horizon: int = 5, refresh: bool = False) -> PlayerData:
     """Fetch players and fixtures, and project points over the next `horizon` gameweeks."""
     bootstrap = fpl_data.fetch_bootstrap(refresh)
     gw = fpl_data.next_gameweek(bootstrap)
-    fixtures = fpl_data.fixture_table(fpl_data.fetch_fixtures(refresh), gw, horizon)
+    all_fixtures = fpl_data.fetch_fixtures(refresh)
+    fixtures = fpl_data.fixture_table(all_fixtures, gw, horizon)
     odds = fpl_data.load_odds(bootstrap)
+    profile = fpl_data.minutes_profile(
+        fpl_data.fetch_match_history(bootstrap, all_fixtures, refresh))
     players = fpl_data.project_points(fpl_data.load_players(bootstrap), fixtures,
-                                      fpl_data.finished_gameweeks(bootstrap), odds)
+                                      fpl_data.finished_gameweeks(bootstrap), odds, profile)
     return PlayerData(players, fpl_data.fixture_strings(bootstrap, fixtures), gw, horizon,
                       fpl_data.odds_coverage(fixtures, odds))
 

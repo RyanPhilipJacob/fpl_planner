@@ -48,20 +48,26 @@ API responses are cached for an hour, so re-running or changing settings doesn't
 Each player's **xP** is their projected total over the planning window (default: the next 5 gameweeks). The app and tables show it as an average per gameweek (**xP/GW**). It's worked out per fixture and summed, so a double gameweek counts twice and a blank counts zero:
 
 ```
-GK  = appearance + P(60+) × [4 × P(CS) − 0.5 × E(GC)] + E(saves) / 3 + bonus
-DEF = appearance + P(60+) × [4 × P(CS) − 0.5 × E(GC)] + (m/90) × A × (6 × xG/90 + 3 × xA/90) + DC + bonus
+GK  = appearance + P(60+) × [4 × P(CS) − E(⌊GC / 2⌋)] + E(saves) / 3 + bonus
+DEF = appearance + P(60+) × [4 × P(CS) − E(⌊GC / 2⌋)] + (m/90) × A × (6 × xG/90 + 3 × xA/90) + DC + bonus
 MID = appearance + (m/90) × A × (5 × xG/90 + 3 × xA/90) + P(60+) × P(CS) × 1 + DC + bonus
 FWD = appearance + (m/90) × A × (4 × xG/90 + 3 × xA/90) + bonus
 ```
 
-- **m (expected minutes)**: availability × chance he starts × his typical minutes when he does. Chance he starts is starts ÷ gameweeks played; typical minutes is minutes ÷ starts, capped at 90. Availability is FPL's chance-of-playing figure, 0 for injured or suspended players.
-- **Appearance**: 2 × P(60+ minutes) + 1 × P(plays under 60). FPL's bulk data has no per-match minutes, so a starter who usually plays 60+ counts as reaching 60. Substitute appearances aren't counted.
+- **Minutes** come from each player's match-by-match record (FPL's per-gameweek live data):
+  - **Involvement**: the share of his team's finished matches he played in. Matches before his first appearance (signed later, injured at the start) and runs of 3+ missed matches he came back from (injuries) aren't counted. Single missed matches are (rotation, unused sub), and so is a run he hasn't come back from yet.
+  - **P(plays)** = availability × involvement, where availability is FPL's chance-of-playing figure (0 for injured or suspended players).
+  - **P(60+)** = P(plays) × the share of his appearances that lasted 60+ minutes.
+  - **m (expected minutes)** = P(plays) × his average minutes per appearance.
+- **Appearance**: 2 × P(60+) + 1 × P(plays under 60).
 - **A (attacking fixture multiplier)**: the opponent's xG conceded per 90 ÷ the league average, ×1.05 at home and ×0.95 away. Above 1 is a soft opponent.
 - **E(GC) (expected goals conceded)**: the team's own xG conceded per 90 × the opponent's attack (its xG per 90 ÷ the league average), ×0.95 at home and ×1.05 away.
 - **P(CS) (clean sheet)**: e^−E(GC), treating goals conceded as a Poisson count.
+- **E(⌊GC / 2⌋)**: the expected goals-conceded deduction. FPL takes 1 point per 2 goals conceded, so 1 goal costs nothing and 3 cost the same as 2. With goals conceded as a Poisson count this is about half of 0.5 × E(GC): 0.28 points at 1 expected goal, 0.76 at 2.
 - **DC (defensive contribution)**: 2 × P(plays) × P(reaching the threshold in a match): 10 clearances, blocks, interceptions and tackles for defenders, 12 including recoveries for midfielders. The match count is treated as Poisson, with its average taken from his defensive contributions per 90 over a typical start.
 - **E(saves)**: saves per 90 × m/90 × the opponent's attack, with the same home/away tweak.
 - **Bonus**: bonus points per 90 × m/90.
+- **Small samples**: every per-90 rate (xG, xA, defensive contributions, saves, bonus) is pulled toward the position average as if the player had also played 180 minutes at that average. A player back from injury with one 90-minute game is mostly average; a regular with 1,200 minutes is barely affected.
 
 ### Bookmaker odds
 
