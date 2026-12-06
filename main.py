@@ -58,7 +58,7 @@ def run_squad_builder(args, data: planner.PlayerData):
     squad = planner.build_squad(data, budget=args.budget, bench_weight=args.bench_weight)
     show_lineup(squad, data.fx_str, args.horizon)
     cost = squad["price"].sum()
-    print(f"Squad cost:   £{cost:.1f}m  (£{args.budget - cost:.1f}m in the bank)")
+    print(f"Squad cost:   £{cost:.1f}m  (£{max(args.budget - cost, 0.0):.1f}m in the bank)")
     print("Clubs:        " + ", ".join(f"{t} {n}" for t, n in squad["team_name"].value_counts().items()))
     print(f"Constraints:  15 players, 2/5/5/3, <= £{args.budget:.1f}m, <= {MAX_PER_CLUB} per club -> all OK")
 

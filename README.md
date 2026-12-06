@@ -43,31 +43,25 @@ API responses are cached for an hour, so re-running or changing settings doesn't
 
 ## How points are projected
 
-Each player's **xP** is their projected total over the planning window (default: the next 5 gameweeks). The app and tables show it as an average per gameweek (**xP/GW**). Forwards and everyone else use different models.
-
-### Forwards
-
-Per fixture, summed over the window:
+Each player's **xP** is their projected total over the planning window (default: the next 5 gameweeks). The app and tables show it as an average per gameweek (**xP/GW**). It's worked out per fixture and summed, so a double gameweek counts twice and a blank counts zero:
 
 ```
-xP = appearance pts + (m / 90) × A × (4 × xG/90 + 3 × xA/90) + bonus/90 × (m / 90)
+GK  = appearance + P(60+) × [4 × P(CS) − 0.5 × E(GC)] + E(saves) / 3 + bonus
+DEF = appearance + P(60+) × [4 × P(CS) − 0.5 × E(GC)] + (m/90) × A × (6 × xG/90 + 3 × xA/90) + DC + bonus
+MID = appearance + (m/90) × A × (5 × xG/90 + 3 × xA/90) + P(60+) × P(CS) × 1 + DC + bonus
+FWD = appearance + (m/90) × A × (4 × xG/90 + 3 × xA/90) + bonus
 ```
 
 - **m (expected minutes)**: availability × chance he starts × his typical minutes when he does. Chance he starts is starts ÷ gameweeks played; typical minutes is minutes ÷ starts, capped at 90. Availability is FPL's chance-of-playing figure, 0 for injured or suspended players.
-- **Appearance points**: 2 × the chance he plays 60+ minutes, plus 1 × the chance he plays less. FPL's bulk data has no per-match minutes, so a starter who usually plays 60+ counts as reaching 60.
-- **A (fixture multiplier)**: the opponent's xG conceded per 90 ÷ the league average, ×1.05 at home and ×0.95 away. Above 1 is a soft opponent. A team's xG conceded is the sum of its goalkeepers' figures.
-- **Bonus**: average bonus points per 90 minutes, scaled by m / 90.
+- **Appearance**: 2 × P(60+ minutes) + 1 × P(plays under 60). FPL's bulk data has no per-match minutes, so a starter who usually plays 60+ counts as reaching 60. Substitute appearances aren't counted.
+- **A (attacking fixture multiplier)**: the opponent's xG conceded per 90 ÷ the league average, ×1.05 at home and ×0.95 away. Above 1 is a soft opponent.
+- **E(GC) (expected goals conceded)**: the team's own xG conceded per 90 × the opponent's attack (its xG per 90 ÷ the league average), ×0.95 at home and ×1.05 away.
+- **P(CS) (clean sheet)**: e^−E(GC), treating goals conceded as a Poisson count.
+- **DC (defensive contribution)**: 2 × P(plays) × P(reaching the threshold in a match): 10 clearances, blocks, interceptions and tackles for defenders, 12 including recoveries for midfielders. The match count is treated as Poisson, with its average taken from his defensive contributions per 90 over a typical start.
+- **E(saves)**: saves per 90 × m/90 × the opponent's attack, with the same home/away tweak.
+- **Bonus**: bonus points per 90 × m/90.
 
-### Goalkeepers, defenders and midfielders
-
-```
-xP = (0.6 × points per game + 0.4 × form) × availability × minutes share × fixture factor
-```
-
-- **Minutes share**: minutes played ÷ minutes available this season, capped at 1.
-- **Fixture factor**: one value per fixture, summed. Each fixture's difficulty rating (1–5) moves it ±10% from 1.0.
-
-In both models a double gameweek counts twice and a blank counts zero. The weights are hand-picked defaults, not fitted to data. The models live in `project_points` in `fpl_data.py` and can be swapped out without touching the optimizer.
+Team figures are built from players, since FPL has no team-level xG: a team's goalkeepers give its xG conceded and matches played, and all its players' xG gives its attack. The weights are hand-picked defaults, not fitted to data. The model lives in `project_points` in `fpl_data.py` and can be swapped out without touching the optimizer.
 
 ## Files
 
