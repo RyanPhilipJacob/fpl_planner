@@ -9,6 +9,7 @@ import hashlib
 import json
 from pathlib import Path
 
+import pandas as pd
 import requests
 import streamlit as st
 
@@ -102,7 +103,8 @@ def render_database():
     teams = c2.multiselect("Team", sorted(table["Team"].unique()), placeholder="All")
     max_price = c3.slider("Max price (£m)", 3.5, float(table["Price (£m)"].max()),
                           float(table["Price (£m)"].max()), 0.5)
-    search = c4.text_input("Search player", placeholder="e.g. Salah")
+    search = c4.text_input("Search player", placeholder="e.g. Salah, Haaland",
+                           help="Separate names with commas to compare several players.")
     available = st.checkbox("Hide players projected 0 (injured, suspended or not playing)",
                             value=True)
 
@@ -111,8 +113,12 @@ def render_database():
         view = view[view["Pos"].isin(positions)]
     if teams:
         view = view[view["Team"].isin(teams)]
-    if search:
-        view = view[view["Player"].str.contains(search.strip(), case=False, regex=False)]
+    terms = [t.strip() for t in search.split(",") if t.strip()]
+    if terms:
+        match = pd.Series(False, index=view.index)
+        for t in terms:
+            match |= view["Player"].str.contains(t, case=False, regex=False)
+        view = view[match]
     if available:
         view = view[view["Total xP"] > 0]
 
