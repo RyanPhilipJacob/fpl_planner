@@ -58,3 +58,5 @@ The weights are hand-picked defaults, not fitted to data. The model lives in `pr
 - The planner keeps one starting XI for the whole window rather than changing the lineup each week.
 - Selling prices are reconstructed from transfer history, since the public API doesn't publish them.
 - It doesn't value saving a free transfer for later weeks.
+
+This project is not affiliated with or endorsed by the Premier League or Fantasy Premier League.
