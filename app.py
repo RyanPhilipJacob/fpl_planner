@@ -5,12 +5,14 @@ All planning logic lives in planner.py; this file only gathers input and shows r
 """
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 
 import requests
 import streamlit as st
 
+import fpl_data
 import planner
 
 CACHE_TTL = 60 * 60  # seconds; FPL data changes slowly outside deadlines
@@ -23,8 +25,18 @@ st.set_page_config(page_title="FPL Transfer Planner", page_icon="⚽", layout="w
 # st.cache_data keeps results in memory across reruns, so clicking buttons or changing
 # settings doesn't hit the FPL API again. `refresh` bypasses fpl_data's on-disk cache.
 
+def model_key() -> str:
+    """Hash of the projection code, so editing the model invalidates cached projections.
+
+    Streamlit only drops a cache when the cached function's own source changes, not
+    when code it calls in another module does.
+    """
+    src = b"".join(Path(m.__file__).read_bytes() for m in (fpl_data, planner))
+    return hashlib.sha256(src).hexdigest()[:12]
+
+
 @st.cache_data(ttl=CACHE_TTL, show_spinner="Fetching players and fixtures...")
-def get_player_data(horizon: int, refresh: bool = False) -> planner.PlayerData:
+def get_player_data(horizon: int, model: str, refresh: bool = False) -> planner.PlayerData:
     return planner.load_player_data(horizon, refresh)
 
 
@@ -84,7 +96,7 @@ if submitted:
         st.stop()
     refresh = st.session_state.pop("refresh", False)
     try:
-        data = get_player_data(horizon, refresh)
+        data = get_player_data(horizon, model_key(), refresh)
         entry = get_entry(int(team_text), planner.now_costs(data.players), refresh)
         with st.spinner("Optimising transfers..."):
             result = planner.plan_transfers(

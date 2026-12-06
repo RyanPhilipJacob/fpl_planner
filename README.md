@@ -43,17 +43,31 @@ API responses are cached for an hour, so re-running or changing settings doesn't
 
 ## How points are projected
 
-Each player's **xP** is their projected total over the planning window (default: the next 5 gameweeks):
+Each player's **xP** is their projected total over the planning window (default: the next 5 gameweeks). The app and tables show it as an average per gameweek (**xP/GW**). Forwards and everyone else use different models.
+
+### Forwards
+
+Per fixture, summed over the window:
+
+```
+xP = appearance pts + (m / 90) × A × (4 × xG/90 + 3 × xA/90) + bonus/90 × (m / 90)
+```
+
+- **m (expected minutes)**: availability × chance he starts × his typical minutes when he does. Chance he starts is starts ÷ gameweeks played; typical minutes is minutes ÷ starts, capped at 90. Availability is FPL's chance-of-playing figure, 0 for injured or suspended players.
+- **Appearance points**: 2 × the chance he plays 60+ minutes, plus 1 × the chance he plays less. FPL's bulk data has no per-match minutes, so a starter who usually plays 60+ counts as reaching 60.
+- **A (fixture multiplier)**: the opponent's xG conceded per 90 ÷ the league average, ×1.05 at home and ×0.95 away. Above 1 is a soft opponent. A team's xG conceded is the sum of its goalkeepers' figures.
+- **Bonus**: average bonus points per 90 minutes, scaled by m / 90.
+
+### Goalkeepers, defenders and midfielders
 
 ```
 xP = (0.6 × points per game + 0.4 × form) × availability × minutes share × fixture factor
 ```
 
-- **Availability**: FPL's chance-of-playing figure; 0 for injured or suspended players.
 - **Minutes share**: minutes played ÷ minutes available this season, capped at 1.
-- **Fixture factor**: one value per fixture, summed. Each fixture's difficulty rating (1–5) moves it ±10% from 1.0, so a double gameweek counts twice and a blank counts zero.
+- **Fixture factor**: one value per fixture, summed. Each fixture's difficulty rating (1–5) moves it ±10% from 1.0.
 
-The weights are hand-picked defaults, not fitted to data. The model lives in `project_points` in `fpl_data.py` and can be swapped out without touching the optimizer.
+In both models a double gameweek counts twice and a blank counts zero. The weights are hand-picked defaults, not fitted to data. The models live in `project_points` in `fpl_data.py` and can be swapped out without touching the optimizer.
 
 ## Files
 
