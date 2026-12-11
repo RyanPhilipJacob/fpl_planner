@@ -31,20 +31,19 @@ Run `python main.py --help` for all options.
 
 ## Website (Vercel)
 
-The main website is a FastAPI backend (`server.py`) with a hand-built front end in `public/`: a pitch view of your squad, transfer cards, fixture-difficulty colours and a sortable player database. To run it locally:
+The website is a player database: every player's projected points, form, price, ownership and colour-coded fixtures, with sorting, filters and comma-separated search (e.g. `haaland, wirtz`). It's a FastAPI backend (`server.py`) with a hand-built front end in `public/`. To run it locally:
 
 ```
 uvicorn server:app --reload
 ```
 
-then open http://127.0.0.1:8000. Add `?team=123456` to the URL to run the planner for that team straight away. In the player database, separate names with commas to search for several players at once.
+then open http://127.0.0.1:8000.
 
 To deploy, import the GitHub repo at [vercel.com/new](https://vercel.com/new) and keep the default settings. `pyproject.toml` tells Vercel to serve `server:app`, and Vercel serves `public/` from its CDN. Every push to `main` redeploys.
 
-The API has two endpoints:
+The API has one endpoint: `GET /api/players?horizon=5` returns every player's projection.
 
-- `GET /api/players?horizon=5`: every player's projection.
-- `POST /api/plan` with `{"team_id": 123456, "horizon": 5, "max_transfers": 2, "alternatives": 3, "bench_weight": 0.1, "free_transfers": null}`: the transfer plan.
+The transfer planner is still available in the command-line version and the Streamlit app.
 
 ## Streamlit app
 
@@ -114,7 +113,7 @@ Team figures are built from players, since FPL has no team-level xG: a team's go
 | File | What it does |
 |---|---|
 | `main.py` | Command-line entry point and output |
-| `server.py` | JSON API for the website (FastAPI, deployed on Vercel) |
+| `server.py` | JSON API for the player database website (FastAPI, deployed on Vercel) |
 | `public/` | Website front end (HTML, CSS, JavaScript) |
 | `app.py` | Streamlit web app |
 | `planner.py` | Planning logic shared by the CLI and web app |
