@@ -58,7 +58,7 @@ b { font-weight: 600; }
 .brand-name { font: 700 22px/1 var(--display); letter-spacing: .4px; text-transform: uppercase; }
 .brand-sub { color: var(--muted); font-size: 12px; margin-top: 3px; }
 
-main { animation: rise .35s ease; max-width: 1240px; margin: 0 auto; padding: 28px clamp(16px, 4vw, 40px) 40px; }
+main { animation: rise .35s ease; max-width: 1480px; margin: 0 auto; padding: 28px clamp(16px, 4vw, 40px) 40px; }
 
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 
@@ -123,33 +123,31 @@ input[type="range"]::-moz-range-thumb { width: 18px; height: 18px; border: 0; bo
 .table th {
   position: sticky; top: 0; z-index: 1; background: var(--surface-2); text-align: left; white-space: nowrap;
   font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .7px;
-  padding: 12px 14px; border-bottom: 1px solid var(--line-strong); user-select: none;
+  padding: 10px 10px; border-bottom: 1px solid var(--line-strong); user-select: none;
 }
 .sortable th[data-key] { cursor: pointer; }
 .sortable th[data-key]:hover { color: var(--text); }
 .sortable th.sorted { color: var(--green); }
 .sortable th.sorted::after { content: " ▾"; }
 .sortable th.sorted.asc::after { content: " ▴"; }
-.table td { padding: 10px 14px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.table td { padding: 8px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
 .table tbody tr { transition: background .15s; }
 .table tbody tr:hover { background: rgba(255,255,255,.03); }
 .table .num { text-align: right; font-variant-numeric: tabular-nums; }
 .pl { display: flex; align-items: center; gap: 10px; }
 .pl .shirt { width: 26px; flex: none; }
 .pl-name { font-weight: 600; }
-.pl-team { color: var(--muted); font-size: 11px; }
+.pl-team { color: var(--muted); font-size: 11px; display: flex; align-items: center; gap: 5px; margin-top: 2px; }
+.pl-team .pos { font-size: 9px; padding: 1px 5px; border-radius: 4px; }
 .pos { font-size: 10.5px; font-weight: 800; padding: 3px 7px; border-radius: 6px; letter-spacing: .4px; }
 .pos-GKP { background: rgba(255, 181, 71, .15); color: var(--amber); }
 .pos-DEF { background: rgba(4, 245, 255, .12); color: var(--cyan); }
 .pos-MID { background: rgba(0, 255, 135, .12); color: var(--green); }
 .pos-FWD { background: rgba(255, 40, 130, .14); color: #ff6aa8; }
-.xpbar { display: flex; align-items: center; gap: 8px; justify-content: flex-end; }
-.xpbar i { display: block; height: 6px; border-radius: 99px; background: var(--grad); min-width: 2px; }
-.xpbar b { min-width: 30px; text-align: right; }
 /* Gameweek xP cells: --t (0 to 1) runs from near-black to bright green. */
-.table th.gw { text-align: center; min-width: 74px; }
+.table th.gw { text-align: center; min-width: 58px; }
 .table td.gw {
-  text-align: center; padding: 7px 8px; line-height: 1.2;
+  text-align: center; padding: 6px 4px; line-height: 1.2;
   background: hsl(152 80% calc(9% + 42% * var(--t, 0)));
   border-left: 1px solid rgba(7, 10, 19, .6);
 }

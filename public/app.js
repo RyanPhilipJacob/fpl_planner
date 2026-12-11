@@ -130,7 +130,7 @@ function filteredPlayers() {
 }
 
 const BASE_COLS = [
-  ["name", "Player"], ["pos", "Pos"], ["price", "Price", true], ["form", "Form", true],
+  ["name", "Player"], ["price", "Price", true], ["form", "Form", true],
   ["ppg", "PPG", true], ["selected", "Sel %", true], ["xp", "Total xP", true],
   ["xp_gw", "xP/GW", true],
 ];
@@ -143,7 +143,6 @@ function renderPlayers() {
   const odds = d.odds[0] === d.odds[1] && d.odds[1] ? ` · bookmaker odds for all ${d.odds[1]} matches` : "";
   $("#db-caption").textContent =
     `${rows.length} of ${d.players.length} players · projections for GW${d.gw}–GW${d.gw + d.horizon - 1}${odds}. Click a column to sort.`;
-  const maxXp = Math.max(0.01, ...d.players.map((x) => x.xp_gw));
   const { key, asc } = db.sort;
   const cols = [...BASE_COLS, ...d.gws.map((g, i) => [`gw:${i}`, `GW${g}`, "gw"])];
   const fixturesIn = (x, g) => x.fixtures.filter((f) => f.gw === g);
@@ -156,14 +155,13 @@ function renderPlayers() {
       <tr>
         <td><div class="pl">${shirt(x.team, x.pos)}<div>
           <div class="pl-name">${esc(x.name)}${statusDot(x)}</div>
-          <div class="pl-team">${esc(x.team)}</div></div></div></td>
-        <td><span class="pos pos-${x.pos}">${POS_LABEL[x.pos]}</span></td>
+          <div class="pl-team"><span class="pos pos-${x.pos}">${POS_LABEL[x.pos]}</span> ${esc(x.team)}</div></div></div></td>
         <td class="num">${money(x.price)}</td>
         <td class="num">${f1(x.form)}</td>
         <td class="num">${f1(x.ppg)}</td>
         <td class="num">${f1(x.selected)}%</td>
         <td class="num"><b>${f1(x.xp)}</b></td>
-        <td class="num"><div class="xpbar"><i style="width:${Math.max(0, x.xp_gw) / maxXp * 60}px"></i><b>${f1(x.xp_gw)}</b></div></td>
+        <td class="num">${f1(x.xp_gw)}</td>
         ${d.gws.map((g, i) => gwCell(x.gw_xp[i], fixturesIn(x, g))).join("")}
       </tr>`).join("")
       : `<tr><td colspan="${cols.length}" class="muted" style="text-align:center;padding:30px">No players match these filters.</td></tr>`}
