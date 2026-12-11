@@ -23,6 +23,7 @@ class PlayerData:
     gw: int                    # first gameweek of the window
     horizon: int               # gameweeks in the window
     odds_fixtures: tuple[int, int] = (0, 0)   # (matches with bookmaker odds, matches in window)
+    fixtures: pd.DataFrame | None = None      # team, gw, opp_name, home, difficulty
 
 
 @dataclass
@@ -55,8 +56,10 @@ def load_player_data(horizon: int = 5, refresh: bool = False) -> PlayerData:
         fpl_data.fetch_match_history(bootstrap, all_fixtures, refresh))
     players = fpl_data.project_points(fpl_data.load_players(bootstrap), fixtures,
                                       fpl_data.finished_gameweeks(bootstrap), odds, profile)
+    names = {t["id"]: t["short_name"] for t in bootstrap["teams"]}
     return PlayerData(players, fpl_data.fixture_strings(bootstrap, fixtures), gw, horizon,
-                      fpl_data.odds_coverage(fixtures, odds))
+                      fpl_data.odds_coverage(fixtures, odds),
+                      fixtures.assign(opp_name=fixtures["opp"].map(names)).sort_values("gw"))
 
 
 def now_costs(players: pd.DataFrame) -> dict[int, int]:

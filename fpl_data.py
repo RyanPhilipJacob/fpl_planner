@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import json
+import os
+import tempfile
 import time
 from pathlib import Path
 
@@ -10,7 +12,9 @@ import pandas as pd
 import requests
 
 BASE_URL = "https://fantasy.premierleague.com/api"
-CACHE_DIR = Path(__file__).parent / "data"
+# Serverless hosts (Vercel) only allow writing to the temp folder.
+CACHE_DIR = (Path(tempfile.gettempdir()) / "fpl-planner" if os.environ.get("VERCEL")
+             else Path(__file__).parent / "data")
 ODDS_PATH = Path(__file__).parent / "odds.csv"   # optional bookmaker odds per fixture
 CACHE_TTL_SECONDS = 60 * 60  # refresh at most hourly
 POSITIONS = {1: "GKP", 2: "DEF", 3: "MID", 4: "FWD"}
@@ -33,7 +37,7 @@ def _get(endpoint: str, cache_name: str, refresh: bool = False,
          ttl: float | None = CACHE_TTL_SECONDS):
     """GET an FPL endpoint, caching the JSON locally to avoid hammering the API.
     ttl=None caches forever (for data that can't change, like a checked gameweek)."""
-    CACHE_DIR.mkdir(exist_ok=True)
+    CACHE_DIR.mkdir(parents=True, exist_ok=True)
     path = CACHE_DIR / cache_name
     fresh = path.exists() and (ttl is None or time.time() - path.stat().st_mtime < ttl)
     if not refresh and fresh:

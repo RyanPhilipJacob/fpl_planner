@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FPL Transfer Planner</title>
+  <meta name="description" content="Projected points and optimal transfers for your Fantasy Premier League squad.">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚽</text></svg>">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <div class="glow glow-a"></div>
+  <div class="glow glow-b"></div>
+
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark">FP</div>
+      <div>
+        <div class="brand-name">FPL Planner</div>
+        <div class="brand-sub" id="gw-label">Transfer optimiser</div>
+      </div>
+    </div>
+    <nav class="tabs" role="tablist">
+      <button class="tab active" data-view="planner" role="tab">Transfer planner</button>
+      <button class="tab" data-view="players" role="tab">Player database</button>
+    </nav>
+  </header>
+
+  <main>
+    <!-- ================= PLANNER ================= -->
+    <section id="view-planner" class="view active">
+      <div class="hero card">
+        <div class="hero-text">
+          <h1>Find your best <span class="grad">transfers</span></h1>
+          <p>Projected points from xG, minutes and bookmaker odds, optimised with integer programming.</p>
+        </div>
+        <form id="plan-form" class="hero-form" autocomplete="off">
+          <label class="field">
+            <span>FPL team ID</span>
+            <input id="team-id" inputmode="numeric" placeholder="e.g. 123456" required>
+          </label>
+          <button class="btn-primary" id="run-btn" type="submit">
+            <span class="btn-label">Run planner</span>
+            <span class="spinner" aria-hidden="true"></span>
+          </button>
+          <button class="btn-ghost" type="button" id="settings-toggle" aria-expanded="false">Settings</button>
+        </form>
+        <p class="hint">Your team ID is the number in your points page URL: fantasy.premierleague.com/entry/<b>123456</b>/event/…</p>
+
+        <div class="settings" id="settings" hidden>
+          <label class="range">
+            <span>Gameweeks to plan over <output data-for="horizon"></output></span>
+            <input type="range" id="horizon" min="1" max="8" value="5">
+          </label>
+          <label class="range">
+            <span>Most transfers to consider <output data-for="max-transfers"></output></span>
+            <input type="range" id="max-transfers" min="0" max="4" value="2">
+          </label>
+          <label class="range">
+            <span>Options per transfer count <output data-for="alternatives"></output></span>
+            <input type="range" id="alternatives" min="1" max="5" value="3">
+          </label>
+          <label class="range">
+            <span>Bench weight <output data-for="bench-weight"></output></span>
+            <input type="range" id="bench-weight" min="0" max="1" step="0.05" value="0.1">
+          </label>
+          <div class="ft-override">
+            <label class="check"><input type="checkbox" id="override-ft"> Override free transfers</label>
+            <input type="number" id="free-transfers" min="0" max="5" value="1" disabled>
+            <small>Transfers made since the last deadline aren't in the public API yet.</small>
+          </div>
+        </div>
+      </div>
+
+      <div id="plan-error" class="alert" hidden></div>
+
+      <div id="plan-empty" class="empty">
+        <div class="empty-pitch"></div>
+        <p>Enter your team ID and hit <b>Run planner</b> to see your squad and the best moves.</p>
+      </div>
+
+      <div id="plan-loading" class="loading" hidden>
+        <div class="ball"></div>
+        <p>Crunching projections and optimising transfers…</p>
+      </div>
+
+      <div id="plan-results" hidden>
+        <div class="stats" id="stats"></div>
+        <div id="warnings"></div>
+
+        <section class="card reco" id="reco"></section>
+
+        <section class="card">
+          <div class="card-head">
+            <div>
+              <h2>Your squad</h2>
+              <p class="muted" id="squad-caption"></p>
+            </div>
+            <div class="seg" id="squad-toggle">
+              <button class="active" data-squad="current">Current</button>
+              <button data-squad="best">After transfers</button>
+            </div>
+          </div>
+          <div class="pitch-wrap">
+            <div class="pitch" id="pitch"></div>
+            <div class="bench">
+              <div class="bench-label">Bench</div>
+              <div class="bench-row" id="bench"></div>
+            </div>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="card-head">
+            <div>
+              <h2>Transfer options</h2>
+              <p class="muted" id="options-caption"></p>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="table" id="options"></table>
+          </div>
+        </section>
+      </div>
+    </section>
+
+    <!-- ================= PLAYERS ================= -->
+    <section id="view-players" class="view">
+      <section class="card">
+        <div class="card-head">
+          <div>
+            <h2>Player database</h2>
+            <p class="muted" id="db-caption">Loading players…</p>
+          </div>
+          <label class="range compact">
+            <span>Gameweeks <output data-for="db-horizon"></output></span>
+            <input type="range" id="db-horizon" min="1" max="8" value="5">
+          </label>
+        </div>
+
+        <div class="filters">
+          <label class="field search">
+            <span>Search players</span>
+            <input id="db-search" placeholder="e.g. Haaland, Wirtz" title="Separate names with commas to compare several players">
+          </label>
+          <div class="field">
+            <span>Position</span>
+            <div class="chips" id="db-pos">
+              <button data-pos="GKP">GK</button><button data-pos="DEF">DEF</button><button data-pos="MID">MID</button><button data-pos="FWD">FWD</button>
+            </div>
+          </div>
+          <label class="field">
+            <span>Team</span>
+            <select id="db-team"><option value="">All teams</option></select>
+          </label>
+          <label class="range">
+            <span>Max price <output data-for="db-price"></output></span>
+            <input type="range" id="db-price" min="3.5" max="15" step="0.5" value="15">
+          </label>
+          <label class="check"><input type="checkbox" id="db-hide" checked> Hide players projected 0</label>
+        </div>
+
+        <div class="table-wrap tall">
+          <table class="table sortable" id="db-table"></table>
+        </div>
+      </section>
+    </section>
+  </main>
+
+  <footer class="footer">
+    Data from the official FPL API · Clean sheets and goals use bookmaker odds where available
+  </footer>
+
+  <script src="/app.js"></script>
+</body>
+</html>

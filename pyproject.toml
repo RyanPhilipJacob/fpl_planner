@@ -1,0 +1,15 @@
+[project]
+name = "fpl-planner"
+version = "0.1.0"
+description = "FPL transfer planner: projected points and optimal transfers"
+requires-python = ">=3.12"
+dependencies = [
+    "requests==2.34.2",
+    "pandas==3.1.2",
+    "pulp==3.3.2",
+    "fastapi==0.167.0",
+]
+
+# Vercel: serve the FastAPI app in server.py (app.py is the Streamlit version).
+[tool.vercel]
+entrypoint = "server:app"
