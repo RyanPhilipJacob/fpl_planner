@@ -65,7 +65,8 @@ def fixtures_by_team(data: planner.PlayerData) -> dict[int, list[dict]]:
     return out
 
 
-def player_json(r, horizon: int, fixtures: dict[int, list[dict]]) -> dict:
+def player_json(r, horizon: int, fixtures: dict[int, list[dict]],
+                gw_xp: pd.DataFrame | None = None) -> dict:
     return {
         "id": int(r.id),
         "name": r.web_name,
@@ -82,6 +83,7 @@ def player_json(r, horizon: int, fixtures: dict[int, list[dict]]) -> dict:
                   else int(r.chance_of_playing_next_round),
         "selected": float(r.selected_by_percent),
         "fixtures": fixtures.get(int(r.team), []),
+        "gw_xp": [] if gw_xp is None else [round(float(x), 2) for x in gw_xp.loc[r.id]],
     }
 
 
@@ -103,7 +105,8 @@ def players(response: Response, horizon: int = Query(5, ge=1, le=8)):
         "horizon": data.horizon,
         "odds": list(data.odds_fixtures),
         "model": MODEL_KEY,
-        "players": [player_json(r, horizon, fx) for r in p.itertuples()],
+        "gws": list(range(data.gw, data.gw + data.horizon)),
+        "players": [player_json(r, horizon, fx, data.gw_xp) for r in p.itertuples()],
     }
 
 

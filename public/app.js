@@ -32,11 +32,16 @@ function shirt(team, pos) {
   </svg>`;
 }
 
-function fixtureChips(fixtures) {
-  if (!fixtures.length) return `<span class="muted">No fixtures</span>`;
-  return `<div class="fx">${fixtures.map((f) =>
-    `<span class="fdr-${f.fdr}" title="GW${f.gw}: ${esc(f.opp)} ${f.home ? "home" : "away"} · difficulty ${f.fdr}">${esc(f.opp)} ${f.home ? "H" : "A"}</span>`
-  ).join("")}</div>`;
+// One cell per gameweek: the player's xP, shaded brighter for a better gameweek, with the
+// opponent(s) underneath. Blank gameweeks show a dash.
+const HEAT_LOW = 3.5, HEAT_HIGH = 7.5;   // xP that maps to the darkest / brightest shade
+function gwCell(xp, fixtures) {
+  if (!fixtures.length) return `<td class="gw blank">–</td>`;
+  const t = Math.min(1, Math.max(0, (xp - HEAT_LOW) / (HEAT_HIGH - HEAT_LOW)));
+  const opp = fixtures.map((f) => `${esc(f.opp)} ${f.home ? "H" : "A"}`).join(" + ");
+  const title = fixtures.map((f) => `${f.opp} ${f.home ? "home" : "away"} (difficulty ${f.fdr})`).join(", ");
+  return `<td class="gw${t > 0.6 ? " hot" : ""}" style="--t:${t.toFixed(3)}" title="GW${fixtures[0].gw}: ${esc(title)}">
+    <b>${f1(xp)}</b><span>${opp}</span></td>`;
 }
 
 function statusDot(p) {
@@ -116,17 +121,18 @@ function filteredPlayers() {
     (!hideZero || x.xp > 0) &&
     (!terms.length || terms.some((t) => x.name.toLowerCase().includes(t))));
   const { key, asc } = db.sort;
+  const value = (x) => key.startsWith("gw:") ? x.gw_xp[Number(key.slice(3))] : x[key];
   return rows.sort((a, b) => {
-    const va = a[key], vb = b[key];
+    const va = value(a), vb = value(b);
     const cmp = typeof va === "string" ? va.localeCompare(vb) : va - vb;
     return asc ? cmp : -cmp;
   });
 }
 
-const DB_COLS = [
+const BASE_COLS = [
   ["name", "Player"], ["pos", "Pos"], ["price", "Price", true], ["form", "Form", true],
   ["ppg", "PPG", true], ["selected", "Sel %", true], ["xp", "Total xP", true],
-  ["xp_gw", "xP/GW", true], [null, "Fixtures"],
+  ["xp_gw", "xP/GW", true],
 ];
 
 function renderPlayers() {
@@ -139,10 +145,12 @@ function renderPlayers() {
     `${rows.length} of ${d.players.length} players · projections for GW${d.gw}–GW${d.gw + d.horizon - 1}${odds}. Click a column to sort.`;
   const maxXp = Math.max(0.01, ...d.players.map((x) => x.xp_gw));
   const { key, asc } = db.sort;
+  const cols = [...BASE_COLS, ...d.gws.map((g, i) => [`gw:${i}`, `GW${g}`, "gw"])];
+  const fixturesIn = (x, g) => x.fixtures.filter((f) => f.gw === g);
 
   $("#db-table").innerHTML = `
-    <thead><tr>${DB_COLS.map(([k, label, num]) =>
-      `<th ${k ? `data-key="${k}"` : ""} class="${num ? "num" : ""} ${k === key ? "sorted" + (asc ? " asc" : "") : ""}">${label}</th>`
+    <thead><tr>${cols.map(([k, label, kind]) =>
+      `<th data-key="${k}" class="${kind === "gw" ? "gw" : kind ? "num" : ""} ${k === key ? "sorted" + (asc ? " asc" : "") : ""}">${label}</th>`
     ).join("")}</tr></thead>
     <tbody>${rows.length ? rows.map((x) => `
       <tr>
@@ -156,9 +164,9 @@ function renderPlayers() {
         <td class="num">${f1(x.selected)}%</td>
         <td class="num"><b>${f1(x.xp)}</b></td>
         <td class="num"><div class="xpbar"><i style="width:${Math.max(0, x.xp_gw) / maxXp * 60}px"></i><b>${f1(x.xp_gw)}</b></div></td>
-        <td>${fixtureChips(x.fixtures)}</td>
+        ${d.gws.map((g, i) => gwCell(x.gw_xp[i], fixturesIn(x, g))).join("")}
       </tr>`).join("")
-      : `<tr><td colspan="9" class="muted" style="text-align:center;padding:30px">No players match these filters.</td></tr>`}
+      : `<tr><td colspan="${cols.length}" class="muted" style="text-align:center;padding:30px">No players match these filters.</td></tr>`}
     </tbody>`;
 }
 

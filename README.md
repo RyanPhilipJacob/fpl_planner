@@ -31,7 +31,7 @@ Run `python main.py --help` for all options.
 
 ## Website (Vercel)
 
-The website is a player database: every player's projected points, form, price, ownership and colour-coded fixtures, with sorting, filters and comma-separated search (e.g. `haaland, wirtz`). It's a FastAPI backend (`server.py`) with a hand-built front end in `public/`. To run it locally:
+The website is a player database: every player's projected points, form, price and ownership, plus his xP for each upcoming gameweek (shaded brighter for a better gameweek, with the opponent underneath), with sorting, filters and comma-separated search (e.g. `haaland, wirtz`). It's a FastAPI backend (`server.py`) with a hand-built front end in `public/`. To run it locally:
 
 ```
 uvicorn server:app --reload

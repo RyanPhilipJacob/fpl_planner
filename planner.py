@@ -24,6 +24,7 @@ class PlayerData:
     horizon: int               # gameweeks in the window
     odds_fixtures: tuple[int, int] = (0, 0)   # (matches with bookmaker odds, matches in window)
     fixtures: pd.DataFrame | None = None      # team, gw, opp_name, home, difficulty
+    gw_xp: pd.DataFrame | None = None         # player id x gameweek -> xP in that gameweek
 
 
 @dataclass
@@ -54,12 +55,19 @@ def load_player_data(horizon: int = 5, refresh: bool = False) -> PlayerData:
     odds = fpl_data.load_odds(bootstrap)
     profile = fpl_data.minutes_profile(
         fpl_data.fetch_match_history(bootstrap, all_fixtures, refresh))
-    players = fpl_data.project_points(fpl_data.load_players(bootstrap), fixtures,
-                                      fpl_data.finished_gameweeks(bootstrap), odds, profile)
+    base, played = fpl_data.load_players(bootstrap), fpl_data.finished_gameweeks(bootstrap)
+    players = fpl_data.project_points(base, fixtures, played, odds, profile)
+    # The projection is a sum over fixtures, so projecting one gameweek at a time splits
+    # the total exactly (a double gameweek sums both matches, a blank is 0).
+    gw_xp = pd.DataFrame({
+        g: fpl_data.project_points(base, fixtures[fixtures["gw"] == g], played, odds,
+                                   profile)["xp"].to_numpy()
+        for g in range(gw, gw + horizon)}, index=players["id"].to_numpy())
     names = {t["id"]: t["short_name"] for t in bootstrap["teams"]}
     return PlayerData(players, fpl_data.fixture_strings(bootstrap, fixtures), gw, horizon,
                       fpl_data.odds_coverage(fixtures, odds),
-                      fixtures.assign(opp_name=fixtures["opp"].map(names)).sort_values("gw"))
+                      fixtures.assign(opp_name=fixtures["opp"].map(names)).sort_values("gw"),
+                      gw_xp)
 
 
 def now_costs(players: pd.DataFrame) -> dict[int, int]:

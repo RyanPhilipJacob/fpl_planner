@@ -146,6 +146,19 @@ input[type="range"]::-moz-range-thumb { width: 18px; height: 18px; border: 0; bo
 .xpbar { display: flex; align-items: center; gap: 8px; justify-content: flex-end; }
 .xpbar i { display: block; height: 6px; border-radius: 99px; background: var(--grad); min-width: 2px; }
 .xpbar b { min-width: 30px; text-align: right; }
+/* Gameweek xP cells: --t (0 to 1) runs from near-black to bright green. */
+.table th.gw { text-align: center; min-width: 74px; }
+.table td.gw {
+  text-align: center; padding: 7px 8px; line-height: 1.2;
+  background: hsl(152 80% calc(9% + 42% * var(--t, 0)));
+  border-left: 1px solid rgba(7, 10, 19, .6);
+}
+.table td.gw b { display: block; font-size: 14px; font-variant-numeric: tabular-nums; }
+.table td.gw span { display: block; font-size: 10px; font-weight: 600; opacity: .7; letter-spacing: .2px; }
+.table td.gw.hot { color: #04121a; }
+.table td.gw.hot span { opacity: .8; }
+.table td.gw.blank { color: var(--muted); background: none; }
+.table tbody tr:hover td.gw { filter: brightness(1.15); }
 .status-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-left: 6px; vertical-align: middle; }
 .status-dot.d { background: var(--amber); }
 .status-dot.x { background: var(--pink); }
