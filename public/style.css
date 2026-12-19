@@ -205,6 +205,34 @@ input[type="range"]::-moz-range-thumb { width: 18px; height: 18px; border: 0; bo
 .ovr-bar .muted { margin: 0; }
 .ovr-bar .btn-link { padding: 0; margin-left: auto; }
 
+/* ---------- Budget search ---------- */
+.budget-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 14px 18px; }
+#budget-amount { width: 130px; font-weight: 600; }
+.steppers { display: flex; flex-wrap: wrap; gap: 8px; }
+.stepper {
+  display: flex; align-items: center; gap: 2px; padding: 4px 6px 4px 10px; border-radius: 12px;
+  background: var(--surface-2); border: 1px solid var(--line-strong);
+}
+.stepper b { font-size: 11px; color: var(--muted); margin-right: 6px; letter-spacing: .5px; }
+.stepper button {
+  width: 26px; height: 26px; border: 0; border-radius: 8px; background: var(--surface-3);
+  color: var(--text); font-weight: 700; line-height: 1;
+}
+.stepper button:hover { background: rgba(0, 255, 135, .2); }
+.stepper output { min-width: 20px; text-align: center; font-weight: 700; }
+.stepper.on { border-color: rgba(0, 255, 135, .5); }
+.stepper.on output { color: var(--green); }
+.budget-form .check { padding-bottom: 11px; }
+.budget-status { color: var(--muted); font-size: 13px; margin: 12px 0 10px; min-height: 1em; }
+.budget-status.err { color: #ff8ab9; }
+#budget-results-wrap { max-height: 460px; }
+.combo { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+.combo-p { display: flex; align-items: center; gap: 7px; }
+.combo-p .shirt { width: 22px; flex: none; }
+.combo-p small { color: var(--muted); font-size: 11px; }
+.combo-p .pos { font-size: 9px; padding: 1px 5px; border-radius: 4px; }
+.table td .btn-link { padding: 0; font-size: 12px; }
+
 /* ---------- My team ---------- */
 .myteam {
   display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 16px;

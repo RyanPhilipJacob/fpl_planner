@@ -242,6 +242,7 @@ function commitEditor(typed) {
   closeEditor();
   applyAllOverrides();
   renderPlayers();
+  renderBudgetResults();
 }
 
 editor.addEventListener("input", updateEditorPreview);
@@ -304,6 +305,7 @@ async function loadPlayers() {
     db.data = data;
     db.byId = new Map(data.players.map((x) => [x.id, x]));
     applyAllOverrides();
+    renderBudgetResults();
     $("#gw-label").textContent = `Projections for GW${data.gw}–GW${data.gw + data.horizon - 1}`;
     const teams = [...new Set(data.players.map((x) => x.team))].sort();
     const sel = $("#db-team"), cur = sel.value;
@@ -417,6 +419,8 @@ async function loadMyTeam(id) {
   try {
     const team = await api(`/api/team/${id}`);
     db.mine = new Set(team.players);
+    $("#budget-exclude-wrap").hidden = false;
+    renderBudgetResults();
     store.set("myteam-id", id);
     setMyStatus(`${team.name} · your ${team.players.length} players are highlighted`, "ok");
     $("#myteam-only-wrap").hidden = false;
@@ -443,9 +447,12 @@ $("#ovr-reset").addEventListener("click", () => {
   overrides = {};
   applyAllOverrides();
   renderPlayers();
+  renderBudgetResults();
 });
 $("#myteam-clear").addEventListener("click", () => {
   db.mine = new Set();
+  $("#budget-exclude-wrap").hidden = true;
+  renderBudgetResults();
   store.set("myteam-id", null);
   myTeamInput.value = "";
   $("#myteam-only").checked = false;
@@ -463,5 +470,139 @@ if (savedTeam) {
   myTeamInput.value = savedTeam;
   loadMyTeam(savedTeam);
 }
+
+// ---------- Budget search --------------------------------------------------------------
+// Best combinations of N players (by position) whose prices add up to at most the budget,
+// ranked by total xP. Exact: a depth-first search over each position's players sorted by
+// xP, pruned when the rest can't fit the budget or can't beat the current top results.
+
+const BUDGET_TOP = 25;
+const budgetSlots = { GKP: 0, DEF: 1, MID: 1, FWD: 0 };
+let lastBudget = null;   // {budget, slots, exclude}: re-run when projections change
+
+function bestCombos(players, slots, budget, top = BUDGET_TOP) {
+  const order = ["GKP", "DEF", "MID", "FWD"].flatMap((pos) => Array(slots[pos]).fill(pos));
+  const cands = {};
+  for (const pos of new Set(order)) {
+    cands[pos] = players.filter((x) => x.pos === pos && x.xp > 0 && x.price <= budget + 1e-9)
+      .sort((a, b) => b.xp - a.xp);
+  }
+  // Upper bound on xP and lower bound on cost for slots i.. (same-position slots take the
+  // next-best / next-cheapest players).
+  const used = {};
+  const bestXp = [], cheapest = [];
+  for (const pos of order) {
+    const k = used[pos] = (used[pos] || 0) + 1;
+    bestXp.push(cands[pos][k - 1]?.xp ?? -Infinity);
+    cheapest.push([...cands[pos]].sort((a, b) => a.price - b.price)[k - 1]?.price ?? Infinity);
+  }
+  const n = order.length;
+  const xpAfter = Array(n + 1).fill(0), costAfter = Array(n + 1).fill(0);
+  for (let i = n - 1; i >= 0; i--) {
+    xpAfter[i] = xpAfter[i + 1] + bestXp[i];
+    costAfter[i] = costAfter[i + 1] + cheapest[i];
+  }
+
+  const results = [];   // sorted by xp desc, at most `top`
+  const pick = [];
+  const floor = () => (results.length < top ? -Infinity : results[results.length - 1].xp);
+  (function dfs(i, start, left, xp) {
+    if (i === n) {
+      const r = { players: [...pick], xp, cost: budget - left };
+      let at = results.findIndex((x) => x.xp < xp);
+      if (at === -1) at = results.length;
+      results.splice(at, 0, r);
+      if (results.length > top) results.pop();
+      return;
+    }
+    const list = cands[order[i]];
+    for (let j = start; j < list.length; j++) {
+      const p = list[j];
+      if (xp + p.xp + xpAfter[i + 1] <= floor()) break;        // sorted by xP: nothing better follows
+      if (p.price + costAfter[i + 1] > left + 1e-9) continue;   // can't afford the rest with him
+      pick.push(p);
+      const sameNext = order[i + 1] === order[i];
+      dfs(i + 1, sameNext ? j + 1 : 0, left - p.price, xp + p.xp);
+      pick.pop();
+    }
+  })(0, 0, budget, 0);
+  return results;
+}
+
+function renderBudgetResults() {
+  if (!lastBudget || !db.data) return;
+  const { budget, slots, exclude } = lastBudget;
+  const pool = exclude && db.mine.size ? db.data.players.filter((x) => !db.mine.has(x.id)) : db.data.players;
+  const t0 = performance.now();
+  const combos = bestCombos(pool, slots, budget);
+  const ms = Math.round(performance.now() - t0);
+  const wanted = Object.entries(slots).filter(([, n]) => n).map(([pos, n]) => `${n} ${POS_LABEL[pos]}`).join(" + ");
+  const status = $("#budget-status");
+  status.className = "budget-status";
+  if (!combos.length) {
+    status.textContent = `No ${wanted} combination fits ${money(budget)}.`;
+    status.classList.add("err");
+    $("#budget-results-wrap").hidden = true;
+    return;
+  }
+  status.textContent = `Top ${combos.length} ${wanted} combinations for ${money(budget)}` +
+    `${exclude && db.mine.size ? ", skipping your players" : ""} (searched in ${ms} ms).`;
+  const h = db.data.horizon;
+  $("#budget-results").innerHTML = `
+    <thead><tr><th>#</th><th>Players</th><th class="num">Cost</th><th class="num">Left</th>
+      <th class="num">Total xP</th><th class="num">xP/GW</th><th></th></tr></thead>
+    <tbody>${combos.map((c, i) => `
+      <tr>
+        <td>${i + 1}</td>
+        <td><div class="combo">${c.players.map((p) => `
+          <span class="combo-p">${shirt(p.team, p.pos)}<b>${esc(p.name)}</b>
+            <span class="pos pos-${p.pos}">${POS_LABEL[p.pos]}</span>
+            <small>${esc(p.team)} · ${money(p.price)} · ${f1(p.xp)}</small></span>`).join("")}</div></td>
+        <td class="num">${money(c.cost)}</td>
+        <td class="num">${money(budget - c.cost)}</td>
+        <td class="num"><b>${f1(c.xp)}</b></td>
+        <td class="num">${f1(c.xp / h)}</td>
+        <td><button type="button" class="btn-link" data-compare="${c.players.map((p) => p.id).join(",")}">Compare</button></td>
+      </tr>`).join("")}</tbody>`;
+  $("#budget-results-wrap").hidden = false;
+}
+
+$$("#budget-slots .stepper").forEach((el) => {
+  const pos = el.dataset.pos, out = el.querySelector("output");
+  const show = () => { out.textContent = budgetSlots[pos]; el.classList.toggle("on", budgetSlots[pos] > 0); };
+  el.addEventListener("click", (e) => {
+    const d = Number(e.target.dataset.d || 0);
+    if (!d) return;
+    budgetSlots[pos] = Math.max(0, Math.min(pos === "GKP" ? 2 : 3, budgetSlots[pos] + d));
+    show();
+  });
+  show();
+});
+
+$("#budget-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const budget = Number($("#budget-amount").value);
+  const status = $("#budget-status");
+  if (!(budget > 0)) { status.textContent = "Enter your budget in £m, e.g. 11.3."; status.className = "budget-status err"; return; }
+  if (!Object.values(budgetSlots).some(Boolean)) { status.textContent = "Pick at least one player to buy."; status.className = "budget-status err"; return; }
+  if (Object.values(budgetSlots).reduce((a, b) => a + b, 0) > 4) { status.textContent = "Pick up to 4 players at once."; status.className = "budget-status err"; return; }
+  if (!db.data) { status.textContent = "Still loading players, try again in a moment."; status.className = "budget-status err"; return; }
+  lastBudget = { budget, slots: { ...budgetSlots }, exclude: $("#budget-exclude").checked };
+  renderBudgetResults();
+});
+$("#budget-exclude").addEventListener("change", (e) => {
+  if (lastBudget) { lastBudget.exclude = e.target.checked; renderBudgetResults(); }
+});
+
+// "Compare" puts a combination's players in the database search so their fixtures and
+// gameweek xP sit side by side.
+$("#budget-results").addEventListener("click", (e) => {
+  const ids = e.target.dataset?.compare;
+  if (!ids) return;
+  const names = ids.split(",").map((id) => db.byId.get(Number(id))?.name).filter(Boolean);
+  $("#db-search").value = names.join(", ");
+  renderPlayers();
+  $("#db-table").closest(".card").scrollIntoView({ behavior: "smooth", block: "start" });
+});
 
 loadPlayers();
