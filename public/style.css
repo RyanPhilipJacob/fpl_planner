@@ -373,17 +373,21 @@ input[type="range"]::-moz-range-thumb { width: 14px; height: 14px; border: 4px s
 .face-sm { --size: 28px; }
 .face-sm img { top: 4%; }
 .face-lg { --size: 52px; }
-/* Top-picks cards: a cut-out portrait standing in the bottom-right corner */
+/* Top-picks cards: a cut-out portrait standing in the bottom-right corner.
+   The photos are 11:14 and the head reaches the top of the image, so the box is
+   exactly as tall as the photo (plus room for the hover zoom): the fade mask
+   clips anything outside the box. */
 .face-xl {
-  position: absolute; right: -6px; bottom: 0; z-index: 0;
-  width: 104px; height: 118px; border-radius: 0; overflow: visible; place-items: end center;
-  background: radial-gradient(ellipse 55% 50% at 55% 88%, color-mix(in srgb, var(--kit) 60%, transparent), transparent 75%);
+  position: absolute; right: -4px; bottom: 0; z-index: 0;
+  width: 100px; height: calc(100px * 14 / 11 * 1.05); border-radius: 0; overflow: visible; place-items: end center;
+  background: radial-gradient(ellipse 55% 45% at 55% 90%, color-mix(in srgb, var(--kit) 60%, transparent), transparent 75%);
   box-shadow: none;
-  -webkit-mask-image: linear-gradient(180deg, #000 70%, transparent 100%);
-  mask-image: linear-gradient(180deg, #000 70%, transparent 100%);
+  -webkit-mask-image: linear-gradient(180deg, #000 75%, transparent 100%);
+  mask-image: linear-gradient(180deg, #000 75%, transparent 100%);
 }
 .face-xl .shirt { width: 54px; margin-bottom: 30px; }
 .face-xl img { top: auto; bottom: 0; width: 100%; filter: drop-shadow(0 6px 14px rgba(0, 0, 0, .55)); }
+.pick { min-height: 148px; }
 .pick:hover .face-xl img { transform: translateX(-50%) scale(1.05); transform-origin: bottom center; }
 .face-xl img { transition: opacity .3s, transform .35s var(--ease); }
 .tip .tip-head-face { align-items: center; gap: 12px; margin-bottom: 2px; }
