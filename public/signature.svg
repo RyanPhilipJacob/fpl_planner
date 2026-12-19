@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 250 120" fill="none" stroke="#fff" stroke-linecap="round" stroke-linejoin="round">
+  <g transform="translate(14 0) skewX(-9)">
+    <!-- R: tall narrow loop on top, the stem running through it, and the crossing loop -->
+    <path stroke-width="4" d="M58 58C47 44 47 8 61 4C73 1 74 28 67 46C64 53 61 58 58 62"/>
+    <path stroke-width="4.6" d="M61 30C61 56 58 80 53 102"/>
+    <path stroke-width="4" d="M66 58C50 55 30 58 28 69C26 79 45 79 59 70C67 66 71 76 77 82C81 86 86 86 90 81"/>
+    <!-- y -->
+    <path stroke-width="3.5" d="M90 81C93 77 95 72 96 68C96 77 99 83 104 82C108 81 110 74 111 69C111 86 108 100 100 108C93 114 87 109 93 102C100 95 112 90 121 84"/>
+    <!-- a -->
+    <path stroke-width="3.5" d="M135 72C128 65 117 70 119 79C121 87 131 85 135 74C134 82 137 87 144 85"/>
+    <!-- n, ending in a small lift -->
+    <path stroke-width="3.5" d="M144 85C148 79 150 74 151 70C151 77 150 83 149 88C153 78 161 69 168 72C173 75 170 83 176 87C182 90 190 83 196 75"/>
+  </g>
+  <!-- underline: a tapered pen stroke, heavier on the left -->
+  <path fill="#fff" stroke="none" d="M20 106.5C80 98.5 150 93.5 236 84.6C150 96 82 102.5 21 110.3C18.6 110.6 18 106.8 20 106.5Z"/>
+</svg>
