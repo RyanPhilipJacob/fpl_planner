@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import subprocess
 import threading
 import time
 from pathlib import Path
@@ -123,7 +124,7 @@ def players(response: Response):
     fx, details = fixtures_by_team(data), match_details(data)
     p = data.players.sort_values("xp", ascending=False)
     # Let the CDN serve repeat requests for 15 minutes, and stale copies while refreshing.
-    response.headers["Cache-Control"] = "public, s-maxage=900, stale-while-revalidate=3600"
+    response.headers["Cache-Control"] = "public, max-age=0, s-maxage=900, stale-while-revalidate=3600"
     return {
         "gw": data.gw,
         "horizon": data.horizon,
@@ -157,6 +158,41 @@ def team(team_id: int, response: Response):
     return {"team_id": team_id, "name": name, "gw": gw, "players": squad}
 
 
+# ---- When the odds were last updated --------------------------------------------------
+# The time of the last commit that changed odds.csv: from local git when running from a
+# checkout, otherwise from GitHub's API (Vercel deployments have no .git). None if neither
+# answers, and the page then shows the disclaimer without a date.
+ODDS_REPO = (f"{os.environ['VERCEL_GIT_REPO_OWNER']}/{os.environ['VERCEL_GIT_REPO_SLUG']}"
+             if os.environ.get("VERCEL_GIT_REPO_SLUG") else "RyanPhilipJacob/fpl_planner")
+_odds_updated: tuple[float, str | None] | None = None
+
+
+def odds_updated() -> str | None:
+    global _odds_updated
+    if _odds_updated and time.time() - _odds_updated[0] < CACHE_TTL:
+        return _odds_updated[1]
+    when = None
+    if (ROOT / ".git").exists():
+        try:
+            out = subprocess.run(["git", "log", "-1", "--format=%cI", "--", "odds.csv"],
+                                 cwd=ROOT, capture_output=True, text=True, timeout=5)
+            when = out.stdout.strip() or None
+        except (OSError, subprocess.SubprocessError):
+            pass
+    if when is None:
+        try:
+            r = requests.get(f"https://api.github.com/repos/{ODDS_REPO}/commits",
+                             params={"path": "odds.csv", "per_page": 1}, timeout=4,
+                             headers={"Accept": "application/vnd.github+json"})
+            r.raise_for_status()
+            commits = r.json()
+            when = commits[0]["commit"]["committer"]["date"] if commits else None
+        except (requests.RequestException, ValueError, KeyError, IndexError):
+            pass
+    _odds_updated = (time.time(), when)
+    return when
+
+
 @app.get("/api/teams")
 def teams(response: Response):
     """Every team's matches over the next HORIZON gameweeks with the bookmaker odds from
@@ -177,12 +213,13 @@ def teams(response: Response):
             "gw": int(r.gw), "opp": short[int(r.opp)], "home": bool(r.home),
             "fdr": int(r.difficulty), "goals": num(r.goals_for, 2),
             "conceded": num(r.goals_against, 2), "cs": num(r.cs, 3)})
-    response.headers["Cache-Control"] = "public, s-maxage=900, stale-while-revalidate=3600"
+    response.headers["Cache-Control"] = "public, max-age=0, s-maxage=900, stale-while-revalidate=3600"
     return {
         "gw": data.gw,
         "horizon": data.horizon,
         "gws": list(range(data.gw, data.gw + data.horizon)),
         "odds": list(data.odds_fixtures),
+        "odds_updated": odds_updated(),   # ISO time odds.csv was last committed, or None
         "teams": [{"id": t["id"], "short": t["short_name"], "name": t["name"],
                    "code": t["code"],   # for the official badge
                    "fixtures": by_team.get(t["id"], [])} for t in bootstrap["teams"]],

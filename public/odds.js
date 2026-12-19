@@ -293,8 +293,17 @@ function renderOdds() {
   $$("#odds-metric button").forEach((b) => b.classList.toggle("active", b.dataset.metric === od.metric));
   const range = `GW${d.gw}–GW${d.gw + d.horizon - 1}`;
   $("#odds-eyebrow").innerHTML = `<i></i>Bookmaker odds for ${d.odds[0]} of ${d.odds[1]} matches · ${range}`;
+  const when = d.odds_updated ? new Date(d.odds_updated) : null;
+  const stamp = when && !isNaN(when)
+    ? when.toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })
+    : null;
+  $("#odds-updated").innerHTML = stamp
+    ? `Odds last updated <b>${esc(stamp)}</b> (${ago(when)}).`
+    : "We couldn't tell when these odds were last updated.";
+  $("#odds-note").classList.toggle("stale", !!when && Date.now() - when > 7 * 864e5);
   $("#odds-caption").textContent =
-    `${m === METRIC.cs ? "Clean-sheet chance" : "Expected goals scored"} per match, ${range}. Click a column to sort.`;
+    `${m === METRIC.cs ? "Clean-sheet chance" : "Expected goals scored"} per match, ${range}` +
+    `${stamp ? `, odds as of ${stamp}` : ""}. Click a column to sort.`;
 
   const rows = d.teams.map((t) => ({
     t,
@@ -324,6 +333,14 @@ function renderOdds() {
         <td class="num total"><b>${r[m.field] == null ? "–" : m.sum(r[m.field])}</b></td>
       </tr>`).join("")}
     </tbody>`;
+}
+
+// "3 hours ago", "2 days ago"
+function ago(date) {
+  const mins = Math.round((Date.now() - date) / 6e4);
+  if (mins < 1) return "just now";
+  const [n, unit] = mins < 60 ? [mins, "minute"] : mins < 1440 ? [Math.round(mins / 60), "hour"] : [Math.round(mins / 1440), "day"];
+  return `${n} ${unit}${n === 1 ? "" : "s"} ago`;
 }
 
 function oddsCell(fs, m) {
