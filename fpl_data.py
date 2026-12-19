@@ -132,7 +132,7 @@ def load_players(bootstrap: dict) -> pd.DataFrame:
     teams = {t["id"]: t["short_name"] for t in bootstrap["teams"]}
     df = pd.DataFrame(bootstrap["elements"])
     df = df[[
-        "id", "web_name", "team", "element_type", "now_cost", "total_points",
+        "id", "code", "web_name", "team", "element_type", "now_cost", "total_points",
         "points_per_game", "form", "minutes", "status",
         "chance_of_playing_next_round", "selected_by_percent",
         "starts", "bonus", "expected_goals", "expected_goals_per_90",

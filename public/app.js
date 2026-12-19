@@ -32,6 +32,37 @@ function shirt(team, pos) {
   </svg>`;
 }
 
+// Official player photos from the Premier League's image server, layered over the kit
+// so a player without a photo (or a slow connection) still shows his shirt.
+const PHOTO_URLS = [
+  (c) => `https://resources.premierleague.com/premierleague25/photos/players/110x140/${c}.png`,
+  (c) => `https://resources.premierleague.com/premierleague/photos/players/110x140/p${c}.png`,
+];
+const photoOk = new Map();   // code -> index of the URL that loaded, so re-renders don't flash
+const photoBad = new Set();  // codes with no photo anywhere
+
+function face(p, cls = "") {
+  const code = p.code ?? db.byId?.get(p.id)?.code;  // only called after the data has loaded
+  const [body, trim] = KITS[p.team] || ["#64748b", "#ffffff"];
+  const known = photoOk.get(code);
+  const img = code && !photoBad.has(code)
+    ? `<img src="${PHOTO_URLS[known ?? 0](code)}" alt="" loading="lazy" decoding="async" data-code="${code}" data-try="${known ?? 0}"
+         onload="facePhotoLoaded(this)" onerror="facePhotoFailed(this)">`
+    : "";
+  return `<span class="face ${cls}${known != null ? " has-photo" : ""}" style="--kit:${body};--trim:${trim}">${shirt(p.team, p.pos)}${img}</span>`;
+}
+function facePhotoLoaded(img) {
+  photoOk.set(Number(img.dataset.code), Number(img.dataset.try));
+  img.parentNode.classList.add("has-photo");
+}
+function facePhotoFailed(img) {
+  const code = Number(img.dataset.code), next = Number(img.dataset.try) + 1;
+  if (next < PHOTO_URLS.length) { img.dataset.try = next; img.src = PHOTO_URLS[next](code); return; }
+  photoBad.add(code);
+  img.parentNode.classList.remove("has-photo");
+  img.remove();
+}
+
 const store = {
   get(k, d) { try { return JSON.parse(localStorage.getItem("fpl:" + k)) ?? d; } catch { return d; } },
   set(k, v) { try { localStorage.setItem("fpl:" + k, JSON.stringify(v)); } catch { /* private mode */ } },
@@ -169,7 +200,7 @@ function playerTipHtml(player) {
       </tr>`;
     }).join("");
   }).join("");
-  return `<div class="tip-head"><b>${esc(player.name)}</b> · ${esc(player.team)} · ${POS_LABEL[player.pos]} · ${money(player.price)}
+  return `<div class="tip-head tip-head-face">${face(player, "face-lg")}<div><b>${esc(player.name)}</b><br>${esc(player.team)} · ${POS_LABEL[player.pos]} · ${money(player.price)}</div>
       <span>${f1(player.xp)} xP</span></div>
     <div class="tip-sub">Form ${f1(player.form)} · PPG ${f1(player.ppg)} · Selected ${f1(player.selected)}%${statusText(player)}</div>
     <table class="tip-table">
@@ -487,10 +518,10 @@ function renderHero() {
   $("#hero-picks").innerHTML = byXp.slice(0, 5).map((x, i) => `
     <button type="button" class="pick" data-pick="${x.id}" style="--d:${i * 70}ms">
       <span class="pick-rank">${i + 1}</span>
-      ${shirt(x.team, x.pos)}
+      ${face(x, "face-xl")}
       <span class="pick-name">${esc(x.name)}</span>
-      <span class="pick-meta"><span class="pos pos-${x.pos}">${POS_LABEL[x.pos]}</span>${esc(x.team)} · ${money(x.price)}</span>
-      <span class="pick-xp"><b>${f1(x.xp)}</b> xP</span>
+      <span class="pick-meta"><span class="pos pos-${x.pos}">${POS_LABEL[x.pos]}</span>${esc(x.team)}</span>
+      <span class="pick-xp"><b>${f1(x.xp)}</b> xP <em>${money(x.price)}</em></span>
       <span class="pick-bar"><i style="width:${(100 * x.xp / maxXp).toFixed(1)}%"></i></span>
     </button>`).join("");
 }
@@ -532,7 +563,7 @@ function renderPlayers() {
     ).join("")}</tr></thead>
     <tbody>${rows.length ? rows.map((x) => `
       <tr class="${db.mine.has(x.id) ? "mine" : ""}">
-        <td><div class="pl" data-player="${x.id}" title="Click to change his values for all ${d.horizon} gameweeks">${shirt(x.team, x.pos)}<div>
+        <td><div class="pl" data-player="${x.id}" title="Click to change his values for all ${d.horizon} gameweeks">${face(x)}<div>
           <div class="pl-name">${esc(x.name)}${statusDot(x)}${db.mine.has(x.id) ? `<span class="mine-badge">MINE</span>` : ""}${overrides[allKey(x.id)] ? `<span class="all-badge" title="You've changed his values for all gameweeks">EDITED</span>` : ""}</div>
           <div class="pl-team"><span class="pos pos-${x.pos}">${POS_LABEL[x.pos]}</span> ${esc(x.team)}</div></div></div></td>
         <td class="num">${money(x.price)}</td>
@@ -718,7 +749,7 @@ function renderBudgetResults() {
       <tr>
         <td>${i + 1}</td>
         <td><div class="combo">${c.players.map((p) => `
-          <span class="combo-p" data-player="${p.id}">${shirt(p.team, p.pos)}<b>${esc(p.name)}</b>
+          <span class="combo-p" data-player="${p.id}">${face(p, "face-sm")}<b>${esc(p.name)}</b>
             <span class="pos pos-${p.pos}">${POS_LABEL[p.pos]}</span>
             <small>${esc(p.team)} · ${money(p.price)} · ${f1(p.xp)}</small></span>`).join("")}</div></td>
         <td class="num">${money(c.cost)}</td>

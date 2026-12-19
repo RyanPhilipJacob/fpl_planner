@@ -92,6 +92,7 @@ def player_json(r, horizon: int, fixtures: dict[int, list[dict]],
     return {
         "id": int(r.id),
         "name": r.web_name,
+        "code": int(r.code),   # for the official player photo
         "team": r.team_name,
         "team_id": int(r.team),
         "pos": r.position,
