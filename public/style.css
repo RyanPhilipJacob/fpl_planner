@@ -614,7 +614,6 @@ body[data-view="odds"] .hero, body[data-view="odds"] .picks-wrap, body[data-view
   perspective: 240px;
   transition: border-color .3s, box-shadow .3s, background .3s;
 }
-.crest > * { grid-area: 1 / 1; }
 .crest-badge { width: 30px; height: 30px; object-fit: contain; filter: drop-shadow(0 2px 4px rgba(0, 0, 0, .4)); backface-visibility: hidden; }
 .crest-sm { width: 34px; height: 34px; border-radius: 10px; }
 .crest-sm .crest-badge { width: 24px; height: 24px; }
@@ -625,11 +624,13 @@ body[data-view="odds"] .hero, body[data-view="odds"] .picks-wrap, body[data-view
    back. The badge itself is never altered; the two just swap places for a moment. Keep the
    2.8s in step with MORPH_MS in odds.js. */
 .mascot {
+  /* Out of the layout, so the bigger mascot can't push the badge off-centre. */
+  position: absolute; left: 50%; top: 50%; margin: -29px 0 0 -29px;
   width: 58px; height: 58px; overflow: visible; pointer-events: none;
   opacity: 0; transform: rotateY(-90deg) scale(.6); backface-visibility: hidden;
   filter: drop-shadow(0 5px 10px rgba(0, 0, 0, .55));
 }
-.crest-sm .mascot { width: 46px; height: 46px; }
+.crest-sm .mascot { width: 46px; height: 46px; margin: -23px 0 0 -23px; }
 :is(.play-host:hover, .play-host.play) .crest-badge { animation: badge-out 2.8s var(--ease) both; }
 :is(.play-host:hover, .play-host.play) .crest .mascot { animation: mascot-in 2.8s var(--ease) both; }
 :is(.play-host:hover, .play-host.play) .crest { animation: crest-glow 2.8s ease both; }
