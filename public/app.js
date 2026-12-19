@@ -336,6 +336,9 @@ function commitEditor(typed) {
 editor.addEventListener("input", updateEditorPreview);
 editor.addEventListener("submit", (e) => { e.preventDefault(); commitEditor(readEditor()); });
 editor.addEventListener("click", (e) => {
+  // Clicks inside the editor never count as "clicking away" (switching tabs redraws it,
+  // which detaches the clicked button before the page-wide handler would see it).
+  e.stopPropagation();
   const mode = e.target.dataset?.mode;
   if (mode && mode !== editing.mode) {
     // Switching tabs keeps nothing typed: each tab edits its own values.
@@ -357,7 +360,7 @@ table.addEventListener("mousemove", (e) => {
 });
 table.addEventListener("mouseleave", () => { tip.hidden = true; });
 document.addEventListener("click", (e) => {
-  if (editor.contains(e.target)) return;
+  if (e.composedPath().includes(editor)) return;
   const cell = e.target.closest("td.gw[data-pid]");
   const person = e.target.closest(".combo-p[data-player]");
   const nameCell = e.target.closest("#db-table td .pl[data-player]");
