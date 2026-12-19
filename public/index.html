@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/style.css?v=5">
+  <link rel="stylesheet" href="/style.css?v=6">
 </head>
 <body>
   <div class="bg" aria-hidden="true">
@@ -40,8 +40,10 @@
       </div>
     </div>
     <nav class="nav">
-      <a href="#budget-card">Budget search</a>
-      <a href="#db-card">Database</a>
+      <div class="tabs" role="tablist">
+        <a href="#players" data-view="players" class="active">Players</a>
+        <a href="#odds" data-view="odds">Team odds</a>
+      </div>
       <span class="live-pill"><i></i>Live data</span>
     </nav>
   </header>
@@ -71,7 +73,7 @@
     </div>
   </section>
 
-  <main>
+  <main id="players-main">
     <section class="card" id="budget-card">
       <div class="card-head">
         <div>
@@ -158,11 +160,50 @@
     </section>
   </main>
 
+  <div id="odds-view" class="odds-view" hidden>
+    <section class="odds-hero">
+      <span class="eyebrow" id="odds-eyebrow"><i></i>Bookmaker odds</span>
+      <h1>Clean sheets &amp; goals.<br><span class="grad shine">Next 5 gameweeks.</span></h1>
+      <p class="hero-lede">Every team's chance of a clean sheet and how many goals it's expected to score, match by match, from the bookmakers. Hover a team (or tap it) to wake its mascot.</p>
+    </section>
+
+    <section class="leaders">
+      <div class="card leader-card">
+        <span class="kicker">Best defences</span>
+        <h3>Most clean sheets expected</h3>
+        <ol class="leader-list" id="lead-cs"></ol>
+      </div>
+      <div class="card leader-card">
+        <span class="kicker">Best attacks</span>
+        <h3>Most goals expected</h3>
+        <ol class="leader-list" id="lead-goals"></ol>
+      </div>
+    </section>
+
+    <section class="card odds-card" id="odds-card">
+      <div class="card-head">
+        <div>
+          <span class="kicker">03 · Fixtures</span>
+          <h2>Team odds</h2>
+          <p class="muted" id="odds-caption">Loading odds…</p>
+        </div>
+        <div class="seg odds-metric" id="odds-metric">
+          <button type="button" data-metric="cs">Clean sheets</button>
+          <button type="button" data-metric="goals">Goals</button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table class="table sortable odds-table" id="odds-table"></table>
+      </div>
+    </section>
+  </div>
+
   <footer class="footer">
     <div class="brand-mark sm"><span>FP</span></div>
     <span>Data from the official FPL API · Clean sheet and goal odds from Solio FPL</span>
   </footer>
 
-  <script src="/app.js?v=5"></script>
+  <script src="/app.js?v=6"></script>
+  <script src="/odds.js?v=6"></script>
 </body>
 </html>

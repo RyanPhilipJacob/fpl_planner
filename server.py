@@ -157,6 +157,38 @@ def team(team_id: int, response: Response):
     return {"team_id": team_id, "name": name, "gw": gw, "players": squad}
 
 
+@app.get("/api/teams")
+def teams(response: Response):
+    """Every team's matches over the next HORIZON gameweeks with the bookmaker odds from
+    odds.csv: the team's expected goals, the opponent's, and its clean-sheet chance."""
+    try:
+        data = player_data(HORIZON)
+        bootstrap = fpl_data.fetch_bootstrap()
+    except requests.RequestException as e:
+        raise HTTPException(502, f"Couldn't load data from the FPL API: {e}")
+    fx = fpl_data.fixture_odds(data.fixtures, fpl_data.load_odds(bootstrap))
+    fx = fx.sort_values(["gw", "slot"], kind="stable")
+    short = {t["id"]: t["short_name"] for t in bootstrap["teams"]}
+    def num(x, nd):
+        return None if pd.isna(x) else round(float(x), nd)
+    by_team: dict[int, list[dict]] = {}
+    for r in fx.itertuples():
+        by_team.setdefault(int(r.team), []).append({
+            "gw": int(r.gw), "opp": short[int(r.opp)], "home": bool(r.home),
+            "fdr": int(r.difficulty), "goals": num(r.goals_for, 2),
+            "conceded": num(r.goals_against, 2), "cs": num(r.cs, 3)})
+    response.headers["Cache-Control"] = "public, s-maxage=900, stale-while-revalidate=3600"
+    return {
+        "gw": data.gw,
+        "horizon": data.horizon,
+        "gws": list(range(data.gw, data.gw + data.horizon)),
+        "odds": list(data.odds_fixtures),
+        "teams": [{"id": t["id"], "short": t["short_name"], "name": t["name"],
+                   "code": t["code"],   # for the official badge
+                   "fixtures": by_team.get(t["id"], [])} for t in bootstrap["teams"]],
+    }
+
+
 @app.get("/api/health")
 def health():
     return {"ok": True, "model": MODEL_KEY}

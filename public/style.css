@@ -134,7 +134,7 @@ b { font-weight: 600; }
   background: rgba(255, 255, 255, .05); border: 1px solid var(--line-strong);
   backdrop-filter: blur(8px);
 }
-.hero h1 { margin: 18px 0 16px; font-size: clamp(44px, 6.4vw, 88px); line-height: .9; letter-spacing: .5px; }
+.hero h1, .odds-hero h1 { margin: 18px 0 16px; font-size: clamp(44px, 6.4vw, 88px); line-height: .9; letter-spacing: .5px; }
 .hero-lede { color: var(--muted); font-size: 16px; max-width: 560px; margin: 0 0 26px; }
 .hero-cta { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
 .shine {
@@ -568,6 +568,194 @@ input[type="range"]::-moz-range-thumb { width: 14px; height: 14px; border: 4px s
   color: var(--muted); font-size: 12px; padding: 18px 20px 40px;
 }
 
+/* ---------- Tabs ---------- */
+.tabs { display: flex; gap: 4px; padding: 4px; border-radius: 99px; background: rgba(255, 255, 255, .04); border: 1px solid var(--line-strong); }
+.nav .tabs a { padding: 7px 16px; border-radius: 99px; font-weight: 700; font-size: 13px; color: var(--muted); transition: color .2s, background .2s, box-shadow .2s; }
+.nav .tabs a:hover { color: var(--text); background: rgba(255, 255, 255, .06); }
+.nav .tabs a.active { background: var(--grad); color: #04121a; box-shadow: 0 4px 16px -4px rgba(0, 255, 135, .6); }
+body[data-view="odds"] .hero, body[data-view="odds"] .picks-wrap, body[data-view="odds"] #players-main { display: none; }
+
+/* ---------- Team odds view ---------- */
+.odds-view { max-width: 1480px; margin: 0 auto; padding: 0 clamp(16px, 4vw, 40px) 40px; animation: rise .5s var(--ease); }
+.odds-hero { padding: clamp(36px, 6vw, 64px) 0 26px; max-width: 860px; }
+.odds-hero > * { animation: rise .7s var(--ease) both; }
+.odds-hero > *:nth-child(2) { animation-delay: .08s; }
+.odds-hero > *:nth-child(3) { animation-delay: .16s; }
+.leaders { display: grid; grid-template-columns: 1fr 1fr; gap: 0 22px; }
+.leader-card h3 { font-size: 26px; margin-bottom: 14px; }
+.leader-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.leader {
+  display: grid; grid-template-columns: 22px 30px minmax(0, 1fr) 46px 74px; align-items: center; gap: 12px;
+  padding: 7px 10px; border-radius: 14px; cursor: default;
+  transition: background .2s; animation: rise .5s var(--ease) both; animation-delay: var(--d, 0ms);
+}
+.leader:hover, .leader.play { background: rgba(255, 255, 255, .05); }
+.leader-rank { font: 800 18px/1 var(--display); color: var(--muted); text-align: center; }
+.leader:first-child .leader-rank { color: #ffc400; text-shadow: 0 0 12px rgba(255, 196, 0, .5); }
+.leader-name b { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.leader-bar { display: block; height: 4px; margin-top: 6px; border-radius: 99px; background: rgba(255, 255, 255, .06); overflow: hidden; }
+.leader-bar i { display: block; height: 100%; border-radius: inherit; background: var(--grad); box-shadow: 0 0 10px rgba(0, 255, 135, .5); animation: grow 1s var(--ease) both; animation-delay: calc(var(--d, 0ms) + 150ms); }
+#lead-goals .leader-bar i { background: linear-gradient(100deg, var(--pink), var(--purple)); box-shadow: 0 0 10px rgba(255, 40, 130, .5); }
+.leader-val { text-align: right; }
+.leader-val b { display: block; font: 800 24px/1 var(--display); }
+.leader-val small { white-space: nowrap; color: var(--muted); font-size: 10px; text-transform: uppercase; letter-spacing: .5px; }
+.odds-metric button { padding: 8px 16px; font-size: 13px; }
+.odds-metric button.active { background: var(--grad); color: #04121a; }
+.odds-table .team-cell { display: flex; align-items: center; gap: 12px; min-width: 250px; }
+.team-name b { display: block; font-weight: 700; }
+.team-name small { color: var(--muted); font-size: 11px; letter-spacing: .5px; }
+.team-cell .mascot { margin-left: auto; }
+.odds-table td.total b { font: 800 19px/1 var(--display); }
+.odds-table td.gw { min-width: 74px; }
+.odds-table .play-host { cursor: default; }
+.crest {
+  width: 36px; height: 36px; flex: none; display: grid; place-items: center; border-radius: 11px;
+  background: radial-gradient(circle at 50% 30%, rgba(255, 255, 255, .12), rgba(255, 255, 255, .03));
+  border: 1px solid var(--line);
+}
+.crest img { width: 26px; height: 26px; object-fit: contain; filter: drop-shadow(0 2px 4px rgba(0, 0, 0, .4)); }
+.crest-sm { width: 30px; height: 30px; border-radius: 9px; }
+.crest-sm img { width: 22px; height: 22px; }
+
+/* ---------- Mascots ----------
+   Each club's drawing sits quietly until its row (a .play-host) is hovered or tapped;
+   then it lights up and its parts run the animations below. */
+.mascot {
+  width: 46px; height: 46px; flex: none; overflow: visible;
+  opacity: .45; filter: grayscale(.7);
+  transition: opacity .25s, filter .25s, transform .3s var(--ease);
+}
+.play-host:hover .mascot, .play-host.play .mascot { opacity: 1; filter: drop-shadow(0 4px 10px rgba(0, 0, 0, .5)); transform: scale(1.15); }
+.play-host:not(:hover):not(.play) .mascot * { animation: none !important; }
+.mascot .leaf, .mascot .puff { transform-box: fill-box; transform-origin: center; }
+
+/* Arsenal: cannon */
+.m-ARS .barrel { animation: ars-recoil 1.6s infinite; }
+.m-ARS .ball { opacity: 0; animation: ars-ball 1.6s infinite; }
+.m-ARS .smoke { opacity: 0; transform-origin: 47px 23px; animation: ars-smoke 1.6s infinite; }
+@keyframes ars-recoil { 0%, 30% { transform: none; } 34% { transform: translateX(-5px); } 60%, 100% { transform: none; } }
+@keyframes ars-ball { 0%, 31% { opacity: 0; transform: none; } 33% { opacity: 1; } 70% { opacity: 1; transform: translate(26px, -12px); } 80%, 100% { opacity: 0; transform: translate(30px, -13px); } }
+@keyframes ars-smoke { 0%, 31% { opacity: 0; transform: scale(.3); } 37% { opacity: .9; transform: scale(1); } 75%, 100% { opacity: 0; transform: scale(1.9); } }
+
+/* Liverpool: Liver bird */
+.m-LIV .wing-f { transform-origin: 30px 31px; animation: liv-flap-f .45s ease-in-out infinite alternate; }
+.m-LIV .wing-b { transform-origin: 35px 31px; animation: liv-flap-b .45s ease-in-out infinite alternate; }
+@keyframes liv-flap-f { to { transform: rotate(28deg); } }
+@keyframes liv-flap-b { to { transform: rotate(-26deg); } }
+
+/* Man City: ship */
+.m-MCI .ship { transform-origin: 32px 46px; animation: mci-sail 2.4s ease-in-out infinite; }
+.m-MCI .waves { animation: mci-waves .9s linear infinite; }
+@keyframes mci-sail { 0%, 100% { transform: none; } 25% { transform: translateX(5px) rotate(3deg); } 50% { transform: translateX(10px) rotate(-2deg); } 75% { transform: translateX(4px) rotate(2deg); } }
+@keyframes mci-waves { to { transform: translateX(16px); } }
+
+/* Man Utd: trident */
+.m-MUN .jab { animation: mun-jab 1.2s infinite; }
+@keyframes mun-jab { 0%, 40% { transform: none; } 50% { transform: translateY(-9px); } 60% { transform: none; } 70% { transform: translateY(-9px); } 80%, 100% { transform: none; } }
+
+/* Chelsea and Hull: roar */
+.m-CHE .head, .m-HUL .head { transform-origin: 30px 34px; animation: roar-head 1.8s infinite; }
+.m-CHE .mouth, .m-HUL .mouth { transform-origin: 30px 39px; transform: scaleY(.35); animation: roar-mouth 1.8s infinite; }
+.m-CHE .roar, .m-HUL .roar { opacity: 0; animation: roar-waves 1.8s infinite; }
+@keyframes roar-head { 0%, 15% { transform: none; } 25% { transform: scale(1.08) rotate(-3deg); } 35% { transform: scale(1.08) rotate(3deg); } 45% { transform: scale(1.08) rotate(-3deg); } 55% { transform: scale(1.06) rotate(2deg); } 70%, 100% { transform: none; } }
+@keyframes roar-mouth { 0%, 15% { transform: scaleY(.35); } 25%, 65% { transform: scaleY(1.3); } 80%, 100% { transform: scaleY(.35); } }
+@keyframes roar-waves { 0%, 18% { opacity: 0; transform: translateX(-5px); } 30% { opacity: 1; } 65% { opacity: 1; transform: translateX(4px); } 80%, 100% { opacity: 0; transform: translateX(6px); } }
+
+/* Spurs: basketball becomes a football, then a kick */
+.m-TOT .fball { opacity: 0; }
+.m-TOT .bball { transform-origin: 45px 48px; animation: tot-bb 2s infinite; }
+.m-TOT .fball { transform-origin: 45px 48px; animation: tot-fb 2s infinite; }
+.m-TOT .tot-ball { animation: tot-fly 2s infinite; }
+.m-TOT .kick-leg { transform-origin: 31px 39px; animation: tot-kick 2s infinite; }
+@keyframes tot-bb { 0%, 25% { opacity: 1; transform: none; } 38%, 100% { opacity: 0; transform: rotate(200deg) scale(.8); } }
+@keyframes tot-fb { 0%, 25% { opacity: 0; transform: rotate(-200deg) scale(.8); } 38%, 100% { opacity: 1; transform: none; } }
+@keyframes tot-kick { 0%, 40% { transform: none; } 46% { transform: rotate(18deg); } 52% { transform: rotate(-38deg); } 66%, 100% { transform: none; } }
+@keyframes tot-fly { 0%, 51% { opacity: 1; transform: none; } 80% { opacity: 1; transform: translate(18px, -26px); } 88%, 100% { opacity: 0; transform: translate(20px, -29px); } }
+
+/* Brighton: seagull */
+.m-BHA .gull { animation: bha-glide 2.4s ease-in-out infinite; }
+@keyframes bha-glide { 0% { opacity: 0; transform: translate(-16px, 3px); } 15% { opacity: 1; } 50% { transform: translate(0, -3px); } 85% { opacity: 1; } 100% { opacity: 0; transform: translate(18px, 1px); } }
+
+/* Aston Villa: claw swipe */
+.m-AVL .paw { transform-origin: 16px 56px; animation: avl-paw 1.4s infinite; }
+.m-AVL .slashes { opacity: 0; stroke-dasharray: 30; stroke-dashoffset: 30; animation: avl-slash 1.4s infinite; }
+@keyframes avl-paw { 0%, 20% { transform: none; } 40% { transform: translate(6px, -6px) rotate(-12deg); } 55% { transform: translate(-2px, 3px) rotate(8deg); } 75%, 100% { transform: none; } }
+@keyframes avl-slash { 0%, 36% { opacity: 0; stroke-dashoffset: 30; } 50% { opacity: 1; stroke-dashoffset: 0; } 80% { opacity: 1; stroke-dashoffset: 0; } 100% { opacity: 0; stroke-dashoffset: 0; } }
+
+/* Bournemouth: header */
+.m-BOU .bou-ball { opacity: 0; animation: bou-ball 1.6s infinite; }
+.m-BOU .header-body { transform-origin: 24px 42px; animation: bou-nod 1.6s infinite; }
+@keyframes bou-ball { 0% { opacity: 0; transform: translate(20px, -8px); } 10% { opacity: 1; } 40% { transform: translate(-5px, 4px); } 75% { opacity: 1; transform: translate(22px, -14px); } 88%, 100% { opacity: 0; transform: translate(26px, -16px); } }
+@keyframes bou-nod { 0%, 32% { transform: none; } 40% { transform: rotate(12deg); } 55%, 100% { transform: none; } }
+
+/* Brentford: bee */
+.m-BRE .bee { animation: bre-fly 2s ease-in-out infinite; }
+.m-BRE .bee-wing { transform-origin: 28px 31px; animation: bre-buzz .08s linear infinite alternate; }
+.m-BRE .bee-wing-2 { transform-origin: 35px 31px; }
+@keyframes bre-fly { 0%, 100% { transform: none; } 25% { transform: translate(9px, -7px) rotate(6deg); } 50% { transform: translate(0, -2px); } 75% { transform: translate(-9px, -7px) rotate(-6deg); } }
+@keyframes bre-buzz { to { transform: scaleY(.3); } }
+
+/* Coventry: elephant */
+.m-COV .trunk { transform-origin: 47px 31px; animation: cov-trunk 1.8s infinite; }
+.m-COV .notes { opacity: 0; animation: cov-notes 1.8s infinite; }
+@keyframes cov-trunk { 0%, 15% { transform: none; } 35%, 75% { transform: rotate(-130deg); } 92%, 100% { transform: none; } }
+@keyframes cov-notes { 0%, 35% { opacity: 0; transform: translateY(6px); } 48% { opacity: 1; } 80% { opacity: 1; transform: translateY(-6px); } 95%, 100% { opacity: 0; transform: translateY(-8px); } }
+
+/* Crystal Palace: eagle */
+.m-CRY .eagle { animation: cry-lift 1.6s ease-in-out infinite; }
+.m-CRY .wing-l { transform-origin: 28px 31px; animation: cry-flap-l .4s ease-in-out infinite alternate; }
+.m-CRY .wing-r { transform-origin: 36px 31px; animation: cry-flap-r .4s ease-in-out infinite alternate; }
+@keyframes cry-lift { 0%, 100% { transform: none; } 50% { transform: translateY(-7px); } }
+@keyframes cry-flap-l { to { transform: rotate(22deg); } }
+@keyframes cry-flap-r { to { transform: rotate(-22deg); } }
+
+/* Everton: tower lights and a toffee */
+.m-EVE .win { animation: eve-win 2s infinite; }
+.m-EVE .win-2 { animation-delay: .2s; }
+.m-EVE .win-3 { animation-delay: .35s; }
+.m-EVE .toffee { opacity: 0; transform-origin: 32px 10px; animation: eve-toffee 2s infinite; }
+@keyframes eve-win { 0% { fill: #0b1a4d; } 15%, 70% { fill: #ffd54a; } 85%, 100% { fill: #0b1a4d; } }
+@keyframes eve-toffee { 0%, 30% { opacity: 0; transform: translateY(14px) scale(.6); } 45% { opacity: 1; transform: translateY(-3px) rotate(-10deg); } 75% { opacity: 1; transform: rotate(15deg); } 90%, 100% { opacity: 0; transform: translateY(-4px); } }
+
+/* Fulham: chimney smoke */
+.m-FUL .puff { opacity: 0; animation: ful-puff 2.1s ease-out infinite; }
+.m-FUL .p2 { animation-delay: .7s; }
+.m-FUL .p3 { animation-delay: 1.4s; }
+@keyframes ful-puff { 0% { opacity: 0; transform: scale(.5); } 15% { opacity: .9; } 100% { opacity: 0; transform: translate(7px, -17px) scale(1.9); } }
+
+/* Ipswich: horse rears */
+.m-IPS .horse { transform-origin: 24px 53px; animation: ips-rear 1.8s infinite; }
+.m-IPS .front-legs { transform-origin: 40px 40px; animation: ips-paw 1.8s infinite; }
+@keyframes ips-rear { 0%, 15% { transform: none; } 38%, 65% { transform: rotate(-22deg); } 85%, 100% { transform: none; } }
+@keyframes ips-paw { 0%, 35% { transform: none; } 42% { transform: rotate(-35deg); } 50% { transform: rotate(-8deg); } 58% { transform: rotate(-35deg); } 70%, 100% { transform: none; } }
+
+/* Leeds: rose */
+.m-LEE .rose { transform-origin: 32px 32px; animation: lee-spin 2.4s ease-in-out infinite; }
+@keyframes lee-spin { 0% { transform: none; } 50% { transform: rotate(180deg) scale(1.15); } 100% { transform: rotate(360deg); } }
+
+/* Newcastle: magpie */
+.m-NEW .magpie { animation: new-hop 1.4s infinite; }
+.m-NEW .mag-head { transform-origin: 38px 30px; animation: new-peck 1.4s infinite; }
+@keyframes new-hop { 0% { transform: none; } 15% { transform: translateY(-7px); } 30% { transform: none; } 45% { transform: translateY(-7px); } 60%, 100% { transform: none; } }
+@keyframes new-peck { 0%, 62% { transform: none; } 70% { transform: rotate(38deg); } 78% { transform: none; } 86% { transform: rotate(38deg); } 94%, 100% { transform: none; } }
+
+/* Nottingham Forest: tree */
+.m-NFO .tree { transform-origin: 32px 56px; animation: nfo-sway 2s ease-in-out infinite; }
+.m-NFO .leaf { opacity: 0; animation: nfo-leaf 2s ease-in infinite; }
+.m-NFO .l2 { animation-delay: .6s; }
+.m-NFO .l3 { animation-delay: 1.2s; }
+@keyframes nfo-sway { 0%, 100% { transform: rotate(-6deg); } 50% { transform: rotate(6deg); } }
+@keyframes nfo-leaf { 0% { opacity: 0; transform: none; } 10% { opacity: 1; } 100% { opacity: 0; transform: translate(-7px, 17px) rotate(220deg); } }
+
+/* Sunderland: black cat */
+.m-SUN .cat { transform-origin: 26px 54px; animation: sun-pounce 1.8s infinite; }
+@keyframes sun-pounce {
+  0% { opacity: 1; transform: none; } 22% { transform: translateY(2px) scaleY(.85); }
+  45% { transform: translate(10px, -12px) rotate(-8deg); } 62% { transform: translate(16px, 0) scaleY(.92); }
+  78% { opacity: 1; transform: translate(16px, 0); } 86% { opacity: 0; transform: translate(20px, 0); }
+  87% { opacity: 0; transform: translate(-10px, 0); } 100% { opacity: 1; transform: none; }
+}
+
 /* ---------- Small screens ---------- */
 @media (max-width: 1100px) {
   .hero { grid-template-columns: 1fr; gap: 28px; }
@@ -577,9 +765,10 @@ input[type="range"]::-moz-range-thumb { width: 14px; height: 14px; border: 4px s
   .pick { scroll-snap-align: start; }
 }
 @media (max-width: 900px) {
+  .leaders { grid-template-columns: 1fr; }
   .filters { grid-template-columns: 1fr 1fr; }
   .filters .search { grid-column: 1 / -1; }
-  .nav a { display: none; }
+  .live-pill { display: none; }
 }
 @media (max-width: 640px) {
   .topbar { padding: 10px 16px; }
@@ -588,6 +777,7 @@ input[type="range"]::-moz-range-thumb { width: 14px; height: 14px; border: 4px s
   .stats { grid-template-columns: 1fr 1fr; }
   .stat b { font-size: 34px; }
   .picks-head .muted { display: none; }
+  .leader { grid-template-columns: 20px 28px minmax(0, 1fr) 40px 60px; gap: 8px; }
   .hero h1 { font-size: 46px; }
   h2 { font-size: 28px; }
 }
