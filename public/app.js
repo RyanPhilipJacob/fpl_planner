@@ -454,8 +454,68 @@ const BASE_COLS = [
   ["xp_gw", "xP/GW", true],
 ];
 
+// ---------- Hero: headline stats and top projected players ----------
+
+let heroCounted = false;
+function countUp(el, to, decimals = 0) {
+  if (heroCounted || matchMedia("(prefers-reduced-motion: reduce)").matches) { el.textContent = to.toFixed(decimals); return; }
+  const t0 = performance.now(), dur = 900;
+  const step = (t) => {
+    const k = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - k, 3);
+    el.textContent = (to * e).toFixed(decimals);
+    if (k < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
+function renderHero() {
+  const d = db.data;
+  if (!d) return;
+  const live = d.players.filter((x) => x.xp > 0);
+  const byXp = [...live].sort((a, b) => b.xp - a.xp);
+  const top = byXp[0];
+  const best = live.reduce((m, x) => (!m || x.xp / x.price > m.xp / m.price ? x : m), null);
+  const set = (k, v, dp) => { const el = $(`[data-stat="${k}"]`); if (el) countUp(el, v, dp); };
+  set("players", live.length, 0);
+  set("gws", d.horizon, 0);
+  if (top) { set("topxp", top.xp, 1); $("#hero-top-name").textContent = top.name; }
+  if (best) { set("value", best.xp / best.price, 2); $("#hero-value-name").textContent = `${best.name} · xP per £1m`; }
+  $("#hero-gw-range").textContent = `GW${d.gw}–GW${d.gw + d.horizon - 1}`;
+  $("#hero-eyebrow").innerHTML = `<i></i>Projections live for GW${d.gw}–GW${d.gw + d.horizon - 1}`;
+  heroCounted = true;
+  const maxXp = top ? top.xp : 1;
+  $("#hero-picks").innerHTML = byXp.slice(0, 5).map((x, i) => `
+    <button type="button" class="pick" data-pick="${x.id}" style="--d:${i * 70}ms">
+      <span class="pick-rank">${i + 1}</span>
+      ${shirt(x.team, x.pos)}
+      <span class="pick-name">${esc(x.name)}</span>
+      <span class="pick-meta"><span class="pos pos-${x.pos}">${POS_LABEL[x.pos]}</span>${esc(x.team)} · ${money(x.price)}</span>
+      <span class="pick-xp"><b>${f1(x.xp)}</b> xP</span>
+      <span class="pick-bar"><i style="width:${(100 * x.xp / maxXp).toFixed(1)}%"></i></span>
+    </button>`).join("");
+}
+
+$("#hero-picks").addEventListener("click", (e) => {
+  const el = e.target.closest("[data-pick]");
+  const x = el && db.byId.get(Number(el.dataset.pick));
+  if (!x) return;
+  $("#db-search").value = x.name;
+  renderPlayers();
+  $("#db-card").scrollIntoView({ behavior: "smooth", block: "start" });
+});
+
+// Cards light up where the pointer is.
+addEventListener("pointermove", (e) => {
+  const card = e.target.closest?.(".card");
+  if (!card) return;
+  const r = card.getBoundingClientRect();
+  card.style.setProperty("--mx", `${e.clientX - r.left}px`);
+  card.style.setProperty("--my", `${e.clientY - r.top}px`);
+}, { passive: true });
+
 function renderPlayers() {
   if (!db.data) return;
+  renderHero();
   dbPriceOut.textContent = money(dbPrice.value);
   const rows = filteredPlayers();
   const d = db.data;

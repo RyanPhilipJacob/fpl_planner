@@ -9,26 +9,73 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/style.css?v=3">
+  <link rel="stylesheet" href="/style.css?v=4">
 </head>
 <body>
-  <div class="glow glow-a"></div>
-  <div class="glow glow-b"></div>
+  <div class="bg" aria-hidden="true">
+    <div class="aurora aurora-a"></div>
+    <div class="aurora aurora-b"></div>
+    <div class="aurora aurora-c"></div>
+    <svg class="pitch" viewBox="0 0 1200 780" preserveAspectRatio="xMidYMid slice">
+      <g fill="none" stroke="currentColor" stroke-width="2">
+        <rect x="40" y="40" width="1120" height="700" rx="6"/>
+        <line x1="600" y1="40" x2="600" y2="740"/>
+        <circle cx="600" cy="390" r="95"/>
+        <rect x="40" y="215" width="165" height="350"/>
+        <rect x="40" y="305" width="60" height="170"/>
+        <rect x="995" y="215" width="165" height="350"/>
+        <rect x="1100" y="305" width="60" height="170"/>
+        <path d="M205 320 A95 95 0 0 1 205 460 M995 320 A95 95 0 0 0 995 460"/>
+      </g>
+    </svg>
+    <div class="grain"></div>
+  </div>
 
   <header class="topbar">
     <div class="brand">
-      <div class="brand-mark">FP</div>
+      <div class="brand-mark"><span>FP</span></div>
       <div>
-        <div class="brand-name">FPL Player Database</div>
+        <div class="brand-name">FPL <span class="grad">Planner</span></div>
         <div class="brand-sub" id="gw-label">Projected points for every player</div>
       </div>
     </div>
+    <nav class="nav">
+      <a href="#budget-card">Budget search</a>
+      <a href="#db-card">Database</a>
+      <span class="live-pill"><i></i>Live data</span>
+    </nav>
   </header>
+
+  <section class="hero">
+    <div class="hero-copy">
+      <span class="eyebrow" id="hero-eyebrow"><i></i>Loading the next gameweeks…</span>
+      <h1>Every player. Every fixture.<br><span class="grad shine">Projected.</span></h1>
+      <p class="hero-lede">Expected points for the whole league over the next 5 gameweeks: odds, minutes, clean sheets and defensive contributions, all in one place. Tweak anything and the numbers update instantly.</p>
+      <div class="hero-cta">
+        <a class="btn-load btn-lg" href="#budget-card">Find the best buys</a>
+        <a class="btn-ghost" href="#db-card">Browse players →</a>
+      </div>
+    </div>
+    <div class="stats" id="hero-stats">
+      <div class="stat"><span>Players</span><b data-stat="players">–</b><small>with projections</small></div>
+      <div class="stat"><span>Gameweeks</span><b data-stat="gws">–</b><small id="hero-gw-range">planning window</small></div>
+      <div class="stat"><span>Top xP</span><b data-stat="topxp">–</b><small id="hero-top-name">best projected</small></div>
+      <div class="stat"><span>Best value</span><b data-stat="value">–</b><small id="hero-value-name">xP per £1m</small></div>
+    </div>
+  </section>
+
+  <section class="picks-wrap">
+    <div class="picks-head"><h3>Top projected</h3><span class="muted">Click a player to find him in the database</span></div>
+    <div class="picks" id="hero-picks">
+      <div class="pick skeleton"></div><div class="pick skeleton"></div><div class="pick skeleton"></div><div class="pick skeleton"></div><div class="pick skeleton"></div>
+    </div>
+  </section>
 
   <main>
     <section class="card" id="budget-card">
       <div class="card-head">
         <div>
+          <span class="kicker">01 · Transfers</span>
           <h2>Budget search</h2>
           <p class="muted">The best players you can afford together, ranked by total xP over the next 5 gameweeks.</p>
         </div>
@@ -56,9 +103,10 @@
       </div>
     </section>
 
-    <section class="card">
+    <section class="card" id="db-card">
       <div class="card-head">
         <div>
+          <span class="kicker">02 · Projections</span>
           <h2>Player database</h2>
           <p class="muted" id="db-caption">Loading players…</p>
         </div>
@@ -111,9 +159,10 @@
   </main>
 
   <footer class="footer">
-    Data from the official FPL API · Clean sheet and goal odds from Solio FPL
+    <div class="brand-mark sm"><span>FP</span></div>
+    <span>Data from the official FPL API · Clean sheet and goal odds from Solio FPL</span>
   </footer>
 
-  <script src="/app.js?v=3"></script>
+  <script src="/app.js?v=4"></script>
 </body>
 </html>
