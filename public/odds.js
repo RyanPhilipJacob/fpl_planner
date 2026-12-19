@@ -252,8 +252,10 @@ const MASCOTS = {
 
 const mascot = (short) => MASCOTS[short]
   ? `<svg class="mascot m-${short}" viewBox="0 0 64 64" aria-hidden="true">${MASCOTS[short]}</svg>` : "";
+// The badge with the club's mascot stacked on top of it, hidden: on hover the badge flips
+// away, the mascot flips in where it was and plays, then the badge flips back.
 const crest = (t, cls = "") =>
-  `<span class="crest ${cls}"><img src="${BADGE_URL(t.code)}" alt="${esc(t.name)}" loading="lazy" onerror="this.remove()"></span>`;
+  `<span class="crest ${cls}"><img class="crest-badge" src="${BADGE_URL(t.code)}" alt="${esc(t.name)}" loading="lazy" onerror="this.remove()">${mascot(t.short)}</span>`;
 
 // ---------- Data and rendering ------------------------------------------------------------
 
@@ -317,7 +319,7 @@ function renderOdds() {
     <thead><tr>${th("name", "Team")}${d.gws.map((g, i) => th(`gw:${i}`, `GW${g}`, "gw")).join("")}${th("total", m.total, "num")}</tr></thead>
     <tbody>${rows.map((r) => `
       <tr class="play-host" data-team="${r.t.short}">
-        <td><div class="team-cell">${crest(r.t)}<div class="team-name"><b>${esc(r.t.name)}</b><small>${esc(r.t.short)}</small></div>${mascot(r.t.short)}</div></td>
+        <td><div class="team-cell">${crest(r.t)}<div class="team-name"><b>${esc(r.t.name)}</b><small>${esc(r.t.short)}</small></div></div></td>
         ${r.gws.map((fs) => oddsCell(fs, m)).join("")}
         <td class="num total"><b>${r[m.field] == null ? "–" : m.sum(r[m.field])}</b></td>
       </tr>`).join("")}
@@ -345,7 +347,6 @@ function renderLeaders(rows) {
         ${crest(r.t, "crest-sm")}
         <span class="leader-name"><b>${esc(r.t.name)}</b>
           <span class="leader-bar"><i style="width:${(100 * r[field] / max).toFixed(1)}%"></i></span></span>
-        ${mascot(r.t.short)}
         <span class="leader-val"><b>${fmt(r[field])}</b><small>${unit}</small></span>
       </li>`).join("");
   };
@@ -368,11 +369,13 @@ $("#odds-table").addEventListener("click", (e) => {
   renderOdds();
 });
 
-// Tap a team on a touch screen to play its mascot (hover does it with a mouse).
+// Tap a team on a touch screen to play its badge animation once (hover does it with a mouse).
+const MORPH_MS = 2800;   // keep in step with the badge-out / mascot-in animations in style.css
 document.addEventListener("click", (e) => {
   const host = e.target.closest?.(".play-host");
-  $$(".play-host.play").forEach((h) => { if (h !== host) h.classList.remove("play"); });
-  if (host && !e.target.closest("th")) host.classList.toggle("play");
+  if (!host || e.target.closest("th") || host.classList.contains("play")) return;
+  host.classList.add("play");
+  setTimeout(() => host.classList.remove("play"), MORPH_MS);
 });
 
 // ---------- Tabs ------------------------------------------------------------------------
