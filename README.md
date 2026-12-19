@@ -39,7 +39,9 @@ uvicorn server:app --reload
 
 then open http://127.0.0.1:8000.
 
-Hover over a gameweek cell (or tap it on a phone) to see that match's expected minutes, xG, xA, clean-sheet chance and, for defenders and midfielders, the chance of earning defensive-contribution points.
+Hover over a gameweek cell to see that match's expected minutes, xG, xA, clean-sheet chance and, for outfield players, the chance of earning defensive-contribution points.
+
+Click a gameweek cell (or tap it on a phone) to override any of those five values for that match. xP, the player's total and the sorting update straight away; empty boxes keep the model's value, and setting xMins assumes he plays that long. Overrides are saved in your browser, edited cells get a corner mark, and **Reset all** clears them. Overrides for gameweeks that have been played are dropped automatically.
 
 Enter your FPL team ID in **My FPL team ID** and click **Load my team** to highlight the 15 players in your squad; tick **My team only** to show just them. The site remembers your team ID in your browser, and a link like `/?team=123456` loads a team straight away.
 
@@ -71,7 +73,7 @@ Each player's **xP** is their projected total over the planning window (default:
 GK  = appearance + P(60+) × [4 × P(CS) − E(⌊GC / 2⌋)] + E(saves) / 3 + bonus
 DEF = appearance + P(60+) × [4 × P(CS) − E(⌊GC / 2⌋)] + (m/90) × A × (6 × xG/90 + 3 × xA/90) + DC + bonus
 MID = appearance + (m/90) × A × (5 × xG/90 + 3 × xA/90) + P(60+) × P(CS) × 1 + DC + bonus
-FWD = appearance + (m/90) × A × (4 × xG/90 + 3 × xA/90) + bonus
+FWD = appearance + (m/90) × A × (4 × xG/90 + 3 × xA/90) + DC + bonus
 ```
 
 - **Minutes** come from each player's match-by-match record (FPL's per-gameweek live data):
@@ -84,14 +86,14 @@ FWD = appearance + (m/90) × A × (4 × xG/90 + 3 × xA/90) + bonus
 - **E(GC) (expected goals conceded)**: the team's own xG conceded per 90 × the opponent's attack (its xG per 90 ÷ the league average), ×0.95 at home and ×1.05 away.
 - **P(CS) (clean sheet)**: e^−E(GC), treating goals conceded as a Poisson count.
 - **E(⌊GC / 2⌋)**: the expected goals-conceded deduction. FPL takes 1 point per 2 goals conceded, so 1 goal costs nothing and 3 cost the same as 2. With goals conceded as a Poisson count this is about half of 0.5 × E(GC): 0.28 points at 1 expected goal, 0.76 at 2.
-- **DC (defensive contribution)**: 2 × P(plays) × P(reaching the threshold in a match): 10 clearances, blocks, interceptions and tackles for defenders, 12 including recoveries for midfielders. The match count is treated as Poisson, with its average taken from his defensive contributions per 90 over a typical start.
+- **DC (defensive contribution)**: 2 × P(plays) × P(reaching the threshold in a match): 10 clearances, blocks, interceptions and tackles for defenders, 12 including recoveries for midfielders and forwards (rare for forwards, but it counts). The match count is treated as Poisson, with its average taken from his defensive contributions per 90 over a typical start.
 - **E(saves)**: saves per 90 × m/90 × the opponent's attack, with the same home/away tweak.
 - **Bonus**: bonus points per 90 × m/90.
 - **Small samples**: every per-90 rate (xG, xA, defensive contributions, saves, bonus) is pulled toward the position average as if the player had also played 180 minutes at that average. A player back from injury with one 90-minute game is mostly average; a regular with 1,200 minutes is barely affected.
 
-### Manual minutes overrides
+### Manual minutes overrides (file)
 
-To set your own expectation for a player in specific gameweeks (team news, rotation), add rows to `overrides.csv`:
+The website's overrides (above) are the easy way. To change the model for everyone, including the command-line planner and the Streamlit app, you can also add rows to an `overrides.csv` file:
 
 ```
 player,id,gw,start,minutes

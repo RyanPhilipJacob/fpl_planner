@@ -25,7 +25,7 @@ class PlayerData:
     odds_fixtures: tuple[int, int] = (0, 0)   # (matches with bookmaker odds, matches in window)
     fixtures: pd.DataFrame | None = None      # team, gw, opp_name, home, difficulty
     gw_xp: pd.DataFrame | None = None         # player id x gameweek -> xP in that gameweek
-    detail: pd.DataFrame | None = None        # per player and match: id, gw, slot, xmin, xg, xa, cs, dc
+    detail: pd.DataFrame | None = None        # per player and match: id, gw, slot, xmin, xg, xa, cs, dc, plus xP inputs
 
 
 @dataclass
@@ -77,7 +77,14 @@ def load_player_data(horizon: int = 5, refresh: bool = False) -> PlayerData:
             "id": p.loc[playing, "id"], "gw": g, "slot": slot,
             "xmin": p.loc[playing, "exp_minutes"], "xg": p.loc[playing, "exp_xg"],
             "xa": p.loc[playing, "exp_xa"], "cs": p.loc[playing, "cs_chance"],
-            "dc": p.loc[playing, "dc_chance"]}))
+            "dc": p.loc[playing, "dc_chance"],
+            # Inputs the website needs to recompute xP when the user overrides a value.
+            "pp": p.loc[playing, "p_play"], "p60": p.loc[playing, "p60"],
+            "am": p.loc[playing, "app_minutes"], "g90": p.loc[playing, "g90"],
+            "a90": p.loc[playing, "a90"], "b90": p.loc[playing, "bonus_per_90"],
+            "s90": p.loc[playing, "s90"], "dc90": p.loc[playing, "defensive_contribution_per_90"],
+            "thr": p.loc[playing, "dc_threshold"], "gcp": p.loc[playing, "gc_penalty"],
+            "xp": p.loc[playing, "xp"]}))
     players["xp"] = gw_xp.sum(axis=1).round(2).to_numpy()
     detail = (pd.concat(details, ignore_index=True) if details
               else pd.DataFrame(columns=["id", "gw", "slot", "xmin", "xg", "xa", "cs", "dc"]))

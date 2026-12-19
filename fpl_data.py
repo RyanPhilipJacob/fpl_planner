@@ -22,12 +22,12 @@ POSITIONS = {1: "GKP", 2: "DEF", 3: "MID", 4: "FWD"}
 HOME_ADJ, AWAY_ADJ = 1.05, 0.95   # small home/away tweak to attacking output
 
 # FPL scoring (game_config.scoring in bootstrap-static) and defensive-contribution
-# thresholds (2025/26 rules: 10 CBIT for defenders, 12 CBIRT for midfielders).
+# thresholds (2025/26 rules: 10 CBIT for defenders, 12 CBIRT for midfielders and forwards).
 GOAL_PTS = {"GKP": 6, "DEF": 6, "MID": 5, "FWD": 4}
 ASSIST_PTS = 3
 CS_PTS = {"GKP": 4, "DEF": 4, "MID": 1, "FWD": 0}
 DC_PTS = 2
-DC_THRESHOLD = {"DEF": 10, "MID": 12}
+DC_THRESHOLD = {"DEF": 10, "MID": 12, "FWD": 12}
 # Per-90 rates are pulled toward the position average as if the player had also played
 # this many minutes at that average, so a one-match sample can't make a star. 180 (two
 # full matches) barely moves regulars; it was the best fit to a reference projection set.
@@ -296,7 +296,7 @@ def project_points(players: pd.DataFrame, fixtures: pd.DataFrame, gws_played: in
       DEF = appearance + P(60+) * [4 * P(CS) - E(floor(GC / 2))]
             + (m/90) * A * (6 * xG/90 + 3 * xA/90) + DC + bonus
       MID = appearance + (m/90) * A * (5 * xG/90 + 3 * xA/90) + P(60+) * P(CS) * 1 + DC + bonus
-      FWD = appearance + (m/90) * A * (4 * xG/90 + 3 * xA/90) + bonus
+      FWD = appearance + (m/90) * A * (4 * xG/90 + 3 * xA/90) + DC + bonus
 
     m          = expected minutes = P(plays) * average minutes per appearance
     P(plays)   = availability * involvement (share of his team's games he plays in)
@@ -366,7 +366,7 @@ def project_points(players: pd.DataFrame, fixtures: pd.DataFrame, gws_played: in
     threshold = pos.map(DC_THRESHOLD)
     dc_mu = df["defensive_contribution_per_90"] * df["app_minutes"] / 90
     dc = pd.Series(0.0, index=df.index)
-    for k in DC_THRESHOLD.values():
+    for k in set(DC_THRESHOLD.values()):
         rows = threshold == k
         dc[rows] = DC_PTS * p_play[rows] * poisson_at_least(dc_mu[rows], k)
     attack90 = pos.map(GOAL_PTS) * df["expected_goals_per_90"] \
@@ -382,10 +382,20 @@ def project_points(players: pd.DataFrame, fixtures: pd.DataFrame, gws_played: in
     df["cs_chance"] = team("p_cs")       # sum of P(CS)
     df["gc_penalty"] = team("gc_pen")    # sum of expected -1-per-2-conceded deductions
 
-    # Per-match details for display (summed over fixtures when there are several).
-    df["exp_xg"] = m90 * df["expected_goals_per_90"] * df["attack_factor"]
-    df["exp_xa"] = m90 * df["expected_assists_per_90"] * df["attack_factor"]
+    # Per-match details for display (summed over fixtures when there are several). GKs
+    # have no attacking term in the formula, so their xG and xA are 0.
+    outfield = pos != "GKP"
+    df["exp_xg"] = (m90 * df["expected_goals_per_90"] * df["attack_factor"]).where(outfield, 0.0)
+    df["exp_xa"] = (m90 * df["expected_assists_per_90"] * df["attack_factor"]).where(outfield, 0.0)
     df["dc_chance"] = (dc / DC_PTS).where(threshold.notna())   # P(plays and hits threshold)
+    # Inputs to rebuild a single match's xP elsewhere (the website recomputes it when the
+    # user overrides minutes, xG, xA, clean-sheet or DefCon chances): per-90 rates already
+    # scaled for the opponent, and the minutes model.
+    df["p_play"], df["p60"] = p_play, p60
+    df["g90"] = (df["expected_goals_per_90"] * df["attack_factor"]).where(outfield, 0.0)
+    df["a90"] = (df["expected_assists_per_90"] * df["attack_factor"]).where(outfield, 0.0)
+    df["s90"] = (df["saves_per_90"] * team("opp_att") / 3).where(pos == "GKP", 0.0)
+    df["dc_threshold"] = threshold
 
     defence = p60 * (pos.map(CS_PTS) * df["cs_chance"]
                      - df["gc_penalty"].where(pos.isin(["GKP", "DEF"]), 0.0))

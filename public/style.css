@@ -176,7 +176,34 @@ input[type="range"]::-moz-range-thumb { width: 18px; height: 18px; border: 0; bo
 .tip dl { display: grid; grid-template-columns: auto auto; gap: 3px 18px; margin: 0; }
 .tip dt { color: var(--muted); }
 .tip dd { margin: 0; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
-.table td.gw[data-pid] { cursor: default; }
+.table td.gw[data-pid] { cursor: pointer; }
+.tip dd.ov { color: var(--green); }
+.tip-foot { margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--line); color: var(--muted); font-size: 11px; }
+/* Edited cells: a small triangle in the top-right corner */
+.table td.gw.edited { position: relative; }
+.table td.gw.edited::after {
+  content: ""; position: absolute; top: 0; right: 0;
+  border-top: 9px solid var(--amber); border-left: 9px solid transparent;
+}
+/* Override editor */
+.editor { pointer-events: auto; min-width: 280px; max-width: 340px; }
+.ed-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px 10px; margin: 6px 0 4px; }
+.ed-grid label { display: flex; flex-direction: column; gap: 3px; color: var(--muted); font-size: 11px; }
+.ed-grid input { width: 100%; padding: 7px 9px; border-radius: 8px; font-size: 13px; }
+.ed-grid input::placeholder { color: #5d667c; }
+.ed-hint { color: var(--muted); font-size: 11px; margin: 8px 0; }
+.ed-actions { display: flex; justify-content: flex-end; align-items: center; gap: 10px; }
+.ed-actions .btn-link { margin-right: auto; padding: 0; }
+.ed-actions .btn-load { padding: 8px 16px; }
+.btn-ghost-sm { border: 1px solid var(--line-strong); background: transparent; border-radius: 10px; padding: 7px 12px; color: var(--muted); font-weight: 600; }
+.btn-ghost-sm:hover { color: var(--text); border-color: var(--text); }
+.ovr-bar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-bottom: 14px; padding: 10px 14px;
+  border-radius: 12px; background: rgba(255, 181, 71, .08); border: 1px solid rgba(255, 181, 71, .3); font-size: 13px;
+}
+.ovr-bar #ovr-count { color: var(--amber); font-weight: 700; }
+.ovr-bar .muted { margin: 0; }
+.ovr-bar .btn-link { padding: 0; margin-left: auto; }
 
 /* ---------- My team ---------- */
 .myteam {

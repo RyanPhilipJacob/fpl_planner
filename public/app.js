@@ -32,18 +32,89 @@ function shirt(team, pos) {
   </svg>`;
 }
 
+const store = {
+  get(k, d) { try { return JSON.parse(localStorage.getItem("fpl:" + k)) ?? d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem("fpl:" + k, JSON.stringify(v)); } catch { /* private mode */ } },
+};
+
+// ---------- xP for one match, with the user's overrides ----------------------------------
+// Mirrors fpl_data.project_points for a single match, so editing a value updates xP here.
+
+const GOAL_PTS = { GKP: 6, DEF: 6, MID: 5, FWD: 4 };
+const CS_PTS = { GKP: 4, DEF: 4, MID: 1, FWD: 0 };
+const ASSIST_PTS = 3, DC_PTS = 2;
+const FIELDS = ["xmin", "xg", "xa", "cs", "dc"];   // what the user can override
+
+function poissonAtLeast(mu, k) {
+  let term = Math.exp(-mu), below = 0;
+  for (let i = 0; i < k; i++) { below += term; term *= mu / (i + 1); }
+  return Math.max(0, 1 - below);
+}
+
+// Overrides: "playerId:gw:slot" -> {xmin, xg, xa, cs, dc}, saved in this browser.
+let overrides = store.get("overrides", {});
+const ovKey = (pid, f) => `${pid}:${f.gw}:${f.slot}`;
+const saveOverrides = () => store.set("overrides", overrides);
+
+// Model values for a match, after any overrides. Overriding minutes means "he plays this
+// long": he's certain to play, and gets 60+ points if it's 60 or more.
+function matchValues(player, f, ov = overrides[ovKey(player.id, f)] || {}) {
+  const k = f.in;
+  let pp = k.pp, p60 = k.p60, am = k.am;
+  if (ov.xmin != null) { pp = ov.xmin > 0 ? 1 : 0; am = ov.xmin; p60 = ov.xmin >= 60 ? 1 : 0; }
+  const m = pp * am;
+  const v = {
+    xmin: m,
+    xg: ov.xg ?? k.g90 * m / 90,
+    xa: ov.xa ?? k.a90 * m / 90,
+    cs: ov.cs ?? f.cs,
+    dc: k.thr == null ? null : (ov.dc ?? pp * poissonAtLeast(k.dc90 * am / 90, k.thr)),
+  };
+  const pos = player.pos;
+  const attack = pos === "GKP" ? 0 : GOAL_PTS[pos] * v.xg + ASSIST_PTS * v.xa;
+  const conceded = pos === "GKP" || pos === "DEF" ? k.gcp : 0;
+  v.xp = 2 * p60 + (pp - p60) + attack + p60 * (CS_PTS[pos] * v.cs - conceded)
+    + DC_PTS * (v.dc ?? 0) + (k.b90 + k.s90) * m / 90;
+  return v;
+}
+
+// Recompute a player's gameweek xP and totals wherever he has overrides.
+function applyOverrides(player) {
+  if (!player.base) player.base = { gw_xp: [...player.gw_xp] };
+  player.gw_xp = db.data.gws.map((g, i) => {
+    const ms = player.fixtures.filter((f) => f.gw === g && f.in);
+    if (!ms.some((f) => overrides[ovKey(player.id, f)])) return player.base.gw_xp[i];
+    return ms.reduce((sum, f) => sum + matchValues(player, f).xp, 0);
+  });
+  player.xp = player.gw_xp.reduce((a, b) => a + b, 0);
+  player.xp_gw = player.xp / db.data.horizon;
+}
+
+function applyAllOverrides() {
+  // Forget overrides for gameweeks that have been played.
+  for (const key of Object.keys(overrides)) {
+    if (Number(key.split(":")[1]) < db.data.gw) delete overrides[key];
+  }
+  saveOverrides();
+  db.data.players.forEach(applyOverrides);
+  const n = Object.keys(overrides).length;
+  $("#ovr-bar").hidden = n === 0;
+  $("#ovr-count").textContent = `${n} match override${n === 1 ? "" : "s"} active`;
+}
+
 // One cell per gameweek: the player's xP, shaded brighter for a better gameweek, with the
-// opponent(s) underneath. Blank gameweeks show a dash.
+// opponent(s) underneath. Blank gameweeks show a dash. Edited cells get a corner mark.
 const HEAT_LOW = 3.5, HEAT_HIGH = 7.5;   // xP that maps to the darkest / brightest shade
 function gwCell(xp, fixtures, pid, gw) {
   if (!fixtures.length) return `<td class="gw blank">–</td>`;
   const t = Math.min(1, Math.max(0, (xp - HEAT_LOW) / (HEAT_HIGH - HEAT_LOW)));
   const opp = fixtures.map((f) => `${esc(f.opp)} ${f.home ? "H" : "A"}`).join(" + ");
-  return `<td class="gw${t > 0.6 ? " hot" : ""}" style="--t:${t.toFixed(3)}" data-pid="${pid}" data-gw="${gw}">
+  const edited = fixtures.some((f) => overrides[ovKey(pid, f)]);
+  return `<td class="gw${t > 0.6 ? " hot" : ""}${edited ? " edited" : ""}" style="--t:${t.toFixed(3)}" data-pid="${pid}" data-gw="${gw}">
     <b>${f1(xp)}</b><span>${opp}</span></td>`;
 }
 
-// ---------- Match details box (hover a gameweek cell, or tap it on a phone) ------------
+// ---------- Match details box (hover a gameweek cell) ---------------------------------------
 
 const pct = (x) => `${Math.round(x * 100)}%`;
 const tip = document.createElement("div");
@@ -55,29 +126,132 @@ function tipHtml(player, gw) {
   const i = db.data.gws.indexOf(gw);
   const matches = player.fixtures.filter((f) => f.gw === gw);
   return `<div class="tip-head"><b>${esc(player.name)}</b> · GW${gw}<span>${f1(player.gw_xp[i])} xP</span></div>` +
-    matches.map((f) => `
+    matches.map((f) => {
+      if (!f.in) return `<div class="tip-match">${esc(f.opp)} (${f.home ? "H" : "A"})</div>`;
+      const ov = overrides[ovKey(player.id, f)] || {};
+      const v = matchValues(player, f);
+      const mark = (k) => ov[k] != null ? ` class="ov"` : "";
+      return `
       <div class="tip-match">${esc(f.opp)} (${f.home ? "H" : "A"}) <i class="fdr-${f.fdr}">FDR ${f.fdr}</i></div>
-      ${f.xmin == null ? "" : `<dl>
-        <dt>xMins</dt><dd>${f.xmin}</dd>
-        <dt>xG</dt><dd>${f.xg.toFixed(2)}</dd>
-        <dt>xA</dt><dd>${f.xa.toFixed(2)}</dd>
-        <dt>Clean sheet</dt><dd>${pct(f.cs)}</dd>
-        ${f.dc == null ? "" : `<dt>DefCon hit</dt><dd>${pct(f.dc)}</dd>`}
-      </dl>`}`).join("");
+      <dl>
+        <dt>xMins</dt><dd${mark("xmin")}>${Math.round(v.xmin)}</dd>
+        ${player.pos === "GKP" ? "" : `<dt>xG</dt><dd${mark("xg")}>${v.xg.toFixed(2)}</dd>
+        <dt>xA</dt><dd${mark("xa")}>${v.xa.toFixed(2)}</dd>`}
+        <dt>Clean sheet</dt><dd${mark("cs")}>${pct(v.cs)}</dd>
+        ${v.dc == null ? "" : `<dt>DefCon hit</dt><dd${mark("dc")}>${v.dc < 0.005 && v.dc > 0 ? "<1%" : pct(v.dc)}</dd>`}
+      </dl>`;
+    }).join("") +
+    `<div class="tip-foot">Click to edit${Object.keys(overrides).some((k) => k.startsWith(player.id + ":" + gw + ":")) ? " · edited values in green" : ""}</div>`;
+}
+
+function placeBox(box, x, y) {
+  const pad = 14, w = box.offsetWidth, h = box.offsetHeight;
+  let left = x + pad, top = y + pad;
+  if (left + w > innerWidth - 8) left = x - w - pad;
+  if (top + h > innerHeight - 8) top = y - h - pad;
+  box.style.left = `${Math.max(8, left)}px`;
+  box.style.top = `${Math.max(8, top)}px`;
 }
 
 function showTip(cell, x, y) {
   const player = db.byId.get(Number(cell.dataset.pid));
-  if (!player) return;
+  if (!player || !editor.hidden) return;
   tip.innerHTML = tipHtml(player, Number(cell.dataset.gw));
   tip.hidden = false;
-  const pad = 14, w = tip.offsetWidth, h = tip.offsetHeight;
-  let left = x + pad, top = y + pad;
-  if (left + w > innerWidth - 8) left = x - w - pad;
-  if (top + h > innerHeight - 8) top = y - h - pad;
-  tip.style.left = `${Math.max(8, left)}px`;
-  tip.style.top = `${Math.max(8, top)}px`;
+  placeBox(tip, x, y);
 }
+
+// ---------- Override editor (click a gameweek cell) ------------------------------------------
+
+const editor = document.createElement("form");
+editor.className = "tip editor";
+editor.hidden = true;
+editor.autocomplete = "off";
+document.body.appendChild(editor);
+let editing = null;   // {player, gw}
+
+// Each field: label, how to show the model value, how to read the input back.
+const EDIT_FIELDS = {
+  xmin: { label: "xMins", step: "1", show: (v) => Math.round(v), read: (x) => Math.min(90, Math.max(0, x)) },
+  xg: { label: "xG", step: "0.01", show: (v) => v.toFixed(2), read: (x) => Math.max(0, x) },
+  xa: { label: "xA", step: "0.01", show: (v) => v.toFixed(2), read: (x) => Math.max(0, x) },
+  cs: { label: "Clean sheet %", step: "1", show: (v) => Math.round(v * 100), read: (x) => Math.min(100, Math.max(0, x)) / 100 },
+  dc: { label: "DefCon hit %", step: "0.1", show: (v) => +(v * 100).toFixed(1), read: (x) => Math.min(100, Math.max(0, x)) / 100 },
+};
+
+function fieldsFor(player, f) {
+  return FIELDS.filter((k) => !(player.pos === "GKP" && (k === "xg" || k === "xa")) && !(k === "dc" && f.in.thr == null));
+}
+
+function readEditor() {
+  // Overrides as typed so far, per match key; empty inputs mean "use the model".
+  const out = {};
+  for (const input of editor.querySelectorAll("input[data-key]")) {
+    if (input.value.trim() === "" || isNaN(Number(input.value))) continue;
+    (out[input.dataset.key] ||= {})[input.dataset.field] = EDIT_FIELDS[input.dataset.field].read(Number(input.value));
+  }
+  return out;
+}
+
+function updateEditorPreview() {
+  const { player, gw } = editing, typed = readEditor();
+  const total = player.fixtures.filter((f) => f.gw === gw && f.in)
+    .reduce((sum, f) => sum + matchValues(player, f, typed[ovKey(player.id, f)] || {}).xp, 0);
+  editor.querySelector(".ed-xp").textContent = `${f1(total)} xP`;
+}
+
+function openEditor(cell) {
+  const player = db.byId.get(Number(cell.dataset.pid)), gw = Number(cell.dataset.gw);
+  if (!player) return;
+  const matches = player.fixtures.filter((f) => f.gw === gw && f.in);
+  if (!matches.length) return;
+  editing = { player, gw };
+  tip.hidden = true;
+  editor.innerHTML = `<div class="tip-head"><b>${esc(player.name)}</b> · GW${gw}<span class="ed-xp"></span></div>` +
+    matches.map((f) => {
+      const key = ovKey(player.id, f), ov = overrides[key] || {}, model = matchValues(player, f, {});
+      return `<div class="tip-match">${esc(f.opp)} (${f.home ? "H" : "A"}) <i class="fdr-${f.fdr}">FDR ${f.fdr}</i></div>
+        <div class="ed-grid">${fieldsFor(player, f).map((k) => {
+          const F = EDIT_FIELDS[k];
+          const val = ov[k] == null ? "" : F.show(ov[k]);
+          return `<label>${F.label}<input type="number" step="${F.step}" min="0" data-key="${key}" data-field="${k}"
+            value="${val}" placeholder="${F.show(model[k])}"></label>`;
+        }).join("")}</div>`;
+    }).join("") +
+    `<p class="ed-hint">Leave a box empty to use the model's value (shown in grey). Setting xMins assumes he plays that long.</p>
+     <div class="ed-actions">
+       <button type="button" class="btn-link" data-act="reset">Reset</button>
+       <button type="button" class="btn-ghost-sm" data-act="cancel">Cancel</button>
+       <button type="submit" class="btn-load">Save</button>
+     </div>`;
+  editor.hidden = false;
+  const r = cell.getBoundingClientRect();
+  placeBox(editor, r.right - 10, r.top);
+  updateEditorPreview();
+  editor.querySelector("input")?.focus();
+}
+
+function closeEditor() { editor.hidden = true; editing = null; }
+
+function commitEditor(typed) {
+  const { player, gw } = editing;
+  for (const f of player.fixtures.filter((f) => f.gw === gw && f.in)) {
+    const key = ovKey(player.id, f);
+    if (typed[key] && Object.keys(typed[key]).length) overrides[key] = typed[key]; else delete overrides[key];
+  }
+  closeEditor();
+  applyAllOverrides();
+  renderPlayers();
+}
+
+editor.addEventListener("input", updateEditorPreview);
+editor.addEventListener("submit", (e) => { e.preventDefault(); commitEditor(readEditor()); });
+editor.addEventListener("click", (e) => {
+  const act = e.target.dataset?.act;
+  if (act === "reset") commitEditor({});
+  if (act === "cancel") closeEditor();
+});
+editor.addEventListener("keydown", (e) => { if (e.key === "Escape") closeEditor(); });
 
 const table = document.getElementById("db-table");
 table.addEventListener("mousemove", (e) => {
@@ -85,12 +259,13 @@ table.addEventListener("mousemove", (e) => {
   if (cell) showTip(cell, e.clientX, e.clientY); else tip.hidden = true;
 });
 table.addEventListener("mouseleave", () => { tip.hidden = true; });
-// Touch screens: tap a cell to show its box, tap anywhere else to hide it.
 document.addEventListener("click", (e) => {
+  if (editor.contains(e.target)) return;
   const cell = e.target.closest("td.gw[data-pid]");
-  if (cell) showTip(cell, e.clientX, e.clientY); else tip.hidden = true;
+  if (cell) openEditor(cell);
+  else { tip.hidden = true; if (!editor.hidden) closeEditor(); }
 });
-addEventListener("scroll", () => { tip.hidden = true; }, true);
+addEventListener("scroll", (e) => { if (!editor.contains(e.target)) tip.hidden = true; }, true);
 
 function statusDot(p) {
   if (p.status === "a") return "";
@@ -110,10 +285,6 @@ async function api(path) {
   return body;
 }
 
-const store = {
-  get(k, d) { try { return JSON.parse(localStorage.getItem("fpl:" + k)) ?? d; } catch { return d; } },
-  set(k, v) { try { localStorage.setItem("fpl:" + k, JSON.stringify(v)); } catch { /* private mode */ } },
-};
 
 // ---------- Player database ---------------------------------------------------------------
 
@@ -141,6 +312,7 @@ async function loadPlayers() {
     if (db.horizon !== h) return;  // a newer request superseded this one
     db.data = data;
     db.byId = new Map(data.players.map((x) => [x.id, x]));
+    applyAllOverrides();
     $("#gw-label").textContent = `Projections for GW${data.gw}–GW${data.gw + data.horizon - 1}`;
     const teams = [...new Set(data.players.map((x) => x.team))].sort();
     const sel = $("#db-team"), cur = sel.value;
@@ -274,6 +446,11 @@ $("#myteam-form").addEventListener("submit", (e) => {
 });
 $("#myteam-only").addEventListener("change", (e) => {
   store.set("myteam-only", e.target.checked);
+  renderPlayers();
+});
+$("#ovr-reset").addEventListener("click", () => {
+  overrides = {};
+  applyAllOverrides();
   renderPlayers();
 });
 $("#myteam-clear").addEventListener("click", () => {

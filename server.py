@@ -68,12 +68,18 @@ def fixtures_by_team(data: planner.PlayerData) -> dict[int, list[dict]]:
 
 def match_details(data: planner.PlayerData) -> dict[tuple[int, int, int], dict]:
     """(player id, gw, slot) -> that match's expected minutes, xG, xA, clean-sheet chance
-    and defensive-contribution chance (None for keepers and forwards)."""
+    and defensive-contribution chance (None for keepers), plus the xP formula's inputs."""
     if data.detail is None:
         return {}
+    def num(x, nd=4):
+        return None if pd.isna(x) else round(float(x), nd)
     return {(int(r.id), int(r.gw), int(r.slot)): {
-        "xmin": round(float(r.xmin)), "xg": round(float(r.xg), 2), "xa": round(float(r.xa), 2),
-        "cs": round(float(r.cs), 3), "dc": None if pd.isna(r.dc) else round(float(r.dc), 3),
+        "xmin": round(float(r.xmin)), "xg": num(r.xg, 2), "xa": num(r.xa, 2),
+        "cs": num(r.cs, 3), "dc": num(r.dc),
+        # Inputs for recomputing this match's xP in the browser when the user overrides.
+        "in": {"pp": num(r.pp), "p60": num(r.p60), "am": num(r.am, 2), "g90": num(r.g90),
+               "a90": num(r.a90), "b90": num(r.b90), "s90": num(r.s90), "dc90": num(r.dc90),
+               "thr": None if pd.isna(r.thr) else int(r.thr), "gcp": num(r.gcp)},
     } for r in data.detail.itertuples()}
 
 
