@@ -144,6 +144,51 @@ function tipHtml(player, gw) {
     `<div class="tip-foot">Click to edit${Object.keys(overrides).some((k) => k.startsWith(player.id + ":" + gw + ":")) ? " · edited values in green" : ""}</div>`;
 }
 
+// Whole-player box (budget search): his next gameweeks with each match's details.
+function playerTipHtml(player) {
+  const outfield = player.pos !== "GKP";
+  const rows = db.data.gws.map((g, i) => {
+    const ms = player.fixtures.filter((f) => f.gw === g);
+    if (!ms.length) return `<tr><td>GW${g}</td><td colspan="${outfield ? 7 : 5}" class="muted">No match</td></tr>`;
+    return ms.map((f, k) => {
+      const v = f.in ? matchValues(player, f) : null;
+      const edited = overrides[ovKey(player.id, f)] ? " ov" : "";
+      return `<tr>
+        <td>${k ? "" : `GW${g}`}</td>
+        <td><i class="fdr-${f.fdr}">${esc(f.opp)} ${f.home ? "H" : "A"}</i></td>
+        <td class="num${edited}">${k ? "" : `<b>${f1(player.gw_xp[i])}</b>`}</td>
+        ${v ? `<td class="num">${Math.round(v.xmin)}</td>
+        ${outfield ? `<td class="num">${v.xg.toFixed(2)}</td><td class="num">${v.xa.toFixed(2)}</td>` : ""}
+        <td class="num">${pct(v.cs)}</td>
+        <td class="num">${v.dc == null ? "–" : v.dc < 0.005 && v.dc > 0 ? "<1%" : pct(v.dc)}</td>`
+        : `<td colspan="${outfield ? 5 : 3}"></td>`}
+      </tr>`;
+    }).join("");
+  }).join("");
+  return `<div class="tip-head"><b>${esc(player.name)}</b> · ${esc(player.team)} · ${POS_LABEL[player.pos]} · ${money(player.price)}
+      <span>${f1(player.xp)} xP</span></div>
+    <div class="tip-sub">Form ${f1(player.form)} · PPG ${f1(player.ppg)} · Selected ${f1(player.selected)}%${statusText(player)}</div>
+    <table class="tip-table">
+      <thead><tr><th>GW</th><th>Opp</th><th class="num">xP</th><th class="num">xMins</th>
+        ${outfield ? `<th class="num">xG</th><th class="num">xA</th>` : ""}<th class="num">CS</th><th class="num">DefCon</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table>`;
+}
+
+function statusText(p) {
+  if (p.status === "a") return "";
+  if (p.chance === 0 || (["i", "s", "u", "n"].includes(p.status) && p.chance == null)) return " · <em class=\"warn\">unavailable</em>";
+  return ` · <em class="warn">${p.chance ?? "?"}% to play</em>`;
+}
+
+function showPlayerTip(el, x, y) {
+  const player = db.byId.get(Number(el.dataset.player));
+  if (!player || !editor.hidden) return;
+  tip.innerHTML = playerTipHtml(player);
+  tip.hidden = false;
+  placeBox(tip, x, y);
+}
+
 function placeBox(box, x, y) {
   const pad = 14, w = box.offsetWidth, h = box.offsetHeight;
   let left = x + pad, top = y + pad;
@@ -263,7 +308,9 @@ table.addEventListener("mouseleave", () => { tip.hidden = true; });
 document.addEventListener("click", (e) => {
   if (editor.contains(e.target)) return;
   const cell = e.target.closest("td.gw[data-pid]");
+  const person = e.target.closest(".combo-p[data-player]");
   if (cell) openEditor(cell);
+  else if (person) showPlayerTip(person, e.clientX, e.clientY);   // tap on touch screens
   else { tip.hidden = true; if (!editor.hidden) closeEditor(); }
 });
 addEventListener("scroll", (e) => { if (!editor.contains(e.target)) tip.hidden = true; }, true);
@@ -555,7 +602,7 @@ function renderBudgetResults() {
       <tr>
         <td>${i + 1}</td>
         <td><div class="combo">${c.players.map((p) => `
-          <span class="combo-p">${shirt(p.team, p.pos)}<b>${esc(p.name)}</b>
+          <span class="combo-p" data-player="${p.id}">${shirt(p.team, p.pos)}<b>${esc(p.name)}</b>
             <span class="pos pos-${p.pos}">${POS_LABEL[p.pos]}</span>
             <small>${esc(p.team)} · ${money(p.price)} · ${f1(p.xp)}</small></span>`).join("")}</div></td>
         <td class="num">${money(c.cost)}</td>
@@ -596,6 +643,11 @@ $("#budget-exclude").addEventListener("change", (e) => {
 
 // "Compare" puts a combination's players in the database search so their fixtures and
 // gameweek xP sit side by side.
+$("#budget-results").addEventListener("mousemove", (e) => {
+  const el = e.target.closest(".combo-p[data-player]");
+  if (el) showPlayerTip(el, e.clientX, e.clientY); else tip.hidden = true;
+});
+$("#budget-results").addEventListener("mouseleave", () => { tip.hidden = true; });
 $("#budget-results").addEventListener("click", (e) => {
   const ids = e.target.dataset?.compare;
   if (!ids) return;

@@ -39,7 +39,7 @@ uvicorn server:app --reload
 
 then open http://127.0.0.1:8000.
 
-**Budget search** (above the database) finds the best players you can afford together: enter a budget such as £11.3m, pick how many of each position to buy (up to 4 players), and it lists the top 25 combinations by total xP over the next 5 gameweeks, with what each costs and leaves in the bank. It's exact (not just the top few players per position) and uses your overrides. With your team loaded it can skip players you already own, and **Compare** puts a combination's players into the database search.
+**Budget search** (above the database) finds the best players you can afford together: enter a budget such as £11.3m, pick how many of each position to buy (up to 4 players), and it lists the top 25 combinations by total xP over the next 5 gameweeks, with what each costs and leaves in the bank. Hover over (or tap) a player in the results to see his next 5 gameweeks: opponent, xP, xMins, xG, xA, clean-sheet and DefCon chances. It's exact (not just the top few players per position) and uses your overrides. With your team loaded it can skip players you already own, and **Compare** puts a combination's players into the database search.
 
 Hover over a gameweek cell to see that match's expected minutes, xG, xA, clean-sheet chance and, for outfield players, the chance of earning defensive-contribution points.
 
