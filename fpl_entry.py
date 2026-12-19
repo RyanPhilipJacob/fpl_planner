@@ -104,3 +104,19 @@ def load_entry(team_id: int, now_cost: dict[int, int], refresh: bool = False) ->
         selling[pid] = selling_price(purchase[pid], now_cost[pid])
 
     return Entry(team_id, gw, bank, ft, squad, purchase, selling, warnings)
+
+
+def load_squad(team_id: int, refresh: bool = False) -> tuple[str, int, list[int]]:
+    """(team name, gameweek, 15 player ids) of a manager's latest squad. Cheaper than
+    load_entry: no prices or transfer history beyond what's needed for a Free Hit."""
+    info = _get(f"entry/{team_id}/", f"entry_{team_id}.json", refresh)
+    gw = info["current_event"]
+    if gw is None:
+        raise RuntimeError(f"Team {team_id} hasn't played a gameweek yet")
+    history = _get(f"entry/{team_id}/history/", f"entry_{team_id}_history.json", refresh)
+    chips = {c["event"]: c["name"] for c in history["chips"]}
+    # A Free Hit squad reverts afterwards, so read the squad from the week before.
+    squad_gw = gw - 1 if chips.get(gw) == "freehit" and gw > info["started_event"] else gw
+    picks = _get(f"entry/{team_id}/event/{squad_gw}/picks/",
+                 f"entry_{team_id}_picks_{squad_gw}.json", refresh)
+    return info["name"], gw, [p["element"] for p in picks["picks"]]

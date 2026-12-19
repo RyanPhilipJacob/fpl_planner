@@ -39,9 +39,11 @@ uvicorn server:app --reload
 
 then open http://127.0.0.1:8000.
 
+Enter your FPL team ID in **My FPL team ID** and click **Load my team** to highlight the 15 players in your squad; tick **My team only** to show just them. The site remembers your team ID in your browser, and a link like `/?team=123456` loads a team straight away.
+
 To deploy, import the GitHub repo at [vercel.com/new](https://vercel.com/new) and keep the default settings. `pyproject.toml` tells Vercel to serve `server:app`, and Vercel serves `public/` from its CDN. Every push to `main` redeploys.
 
-The API has one endpoint: `GET /api/players?horizon=5` returns every player's projection.
+The API has two endpoints: `GET /api/players?horizon=5` returns every player's projection, and `GET /api/team/123456` returns the player ids in that manager's latest squad.
 
 The transfer planner is still available in the command-line version and the Streamlit app.
 

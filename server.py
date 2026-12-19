@@ -20,6 +20,7 @@ from fastapi import FastAPI, HTTPException, Query, Response
 from fastapi.responses import FileResponse
 
 import fpl_data
+import fpl_entry
 import planner
 
 ROOT = Path(__file__).parent
@@ -108,6 +109,29 @@ def players(response: Response, horizon: int = Query(5, ge=1, le=8)):
         "gws": list(range(data.gw, data.gw + data.horizon)),
         "players": [player_json(r, horizon, fx, data.gw_xp) for r in p.itertuples()],
     }
+
+
+@app.get("/api/team/{team_id}")
+def team(team_id: int, response: Response):
+    """The 15 player ids in a manager's latest squad, for highlighting in the database."""
+    if team_id <= 0:
+        raise HTTPException(400, "Enter your team ID as a number, e.g. 123456.")
+    try:
+        name, gw, squad = fpl_entry.load_squad(team_id)
+    except requests.HTTPError as e:
+        code = e.response.status_code if e.response is not None else None
+        if code == 404:
+            raise HTTPException(404, f"No FPL team found with ID {team_id}.")
+        if code == 503:
+            raise HTTPException(503, "The FPL API is down, probably for a gameweek update. "
+                                     "Try again later.")
+        raise HTTPException(502, f"FPL API error: {e}")
+    except requests.RequestException as e:
+        raise HTTPException(502, f"Couldn't reach the FPL API: {e}")
+    except RuntimeError as e:
+        raise HTTPException(400, str(e))
+    response.headers["Cache-Control"] = "public, s-maxage=300, stale-while-revalidate=900"
+    return {"team_id": team_id, "name": name, "gw": gw, "players": squad}
 
 
 @app.get("/api/health")

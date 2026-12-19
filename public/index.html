@@ -38,6 +38,18 @@
         </label>
       </div>
 
+      <form class="myteam" id="myteam-form" autocomplete="off">
+        <label class="field">
+          <span>My FPL team ID</span>
+          <input id="myteam-id" inputmode="numeric" placeholder="e.g. 123456"
+                 title="The number in your points page URL: fantasy.premierleague.com/entry/123456/event/…">
+        </label>
+        <button class="btn-load" type="submit" id="myteam-load">Load my team</button>
+        <label class="check" id="myteam-only-wrap" hidden><input type="checkbox" id="myteam-only"> My team only</label>
+        <span class="myteam-status" id="myteam-status"></span>
+        <button class="btn-link" type="button" id="myteam-clear" hidden>Clear</button>
+      </form>
+
       <div class="filters">
         <label class="field search">
           <span>Search players</span>

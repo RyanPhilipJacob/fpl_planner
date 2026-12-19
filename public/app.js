@@ -69,7 +69,7 @@ const store = {
 
 // ---------- Player database ---------------------------------------------------------------
 
-const db = { data: null, horizon: null, sort: { key: "xp", asc: false }, pos: new Set() };
+const db = { data: null, horizon: null, sort: { key: "xp", asc: false }, pos: new Set(), mine: new Set() };
 const dbHorizon = $("#db-horizon");
 const dbHorizonOut = $('output[data-for="db-horizon"]');
 const dbPrice = $("#db-price");
@@ -114,11 +114,13 @@ function filteredPlayers() {
   const team = $("#db-team").value;
   const maxPrice = Number(dbPrice.value);
   const hideZero = $("#db-hide").checked;
+  // "My team only" shows your whole squad, even injured or expensive players the
+  // price and "projected 0" filters would hide.
+  const mineOnly = db.mine.size > 0 && $("#myteam-only").checked;
   const rows = db.data.players.filter((x) =>
-    x.price <= maxPrice &&
+    (mineOnly ? db.mine.has(x.id) : x.price <= maxPrice && (!hideZero || x.xp > 0)) &&
     (!db.pos.size || db.pos.has(x.pos)) &&
     (!team || x.team === team) &&
-    (!hideZero || x.xp > 0) &&
     (!terms.length || terms.some((t) => x.name.toLowerCase().includes(t))));
   const { key, asc } = db.sort;
   const value = (x) => key.startsWith("gw:") ? x.gw_xp[Number(key.slice(3))] : x[key];
@@ -152,9 +154,9 @@ function renderPlayers() {
       `<th data-key="${k}" class="${kind === "gw" ? "gw" : kind ? "num" : ""} ${k === key ? "sorted" + (asc ? " asc" : "") : ""}">${label}</th>`
     ).join("")}</tr></thead>
     <tbody>${rows.length ? rows.map((x) => `
-      <tr>
+      <tr class="${db.mine.has(x.id) ? "mine" : ""}">
         <td><div class="pl">${shirt(x.team, x.pos)}<div>
-          <div class="pl-name">${esc(x.name)}${statusDot(x)}</div>
+          <div class="pl-name">${esc(x.name)}${statusDot(x)}${db.mine.has(x.id) ? `<span class="mine-badge">MINE</span>` : ""}</div>
           <div class="pl-team"><span class="pos pos-${x.pos}">${POS_LABEL[x.pos]}</span> ${esc(x.team)}</div></div></div></td>
         <td class="num">${money(x.price)}</td>
         <td class="num">${f1(x.form)}</td>
@@ -185,5 +187,64 @@ let searchTimer;
 $("#db-search").addEventListener("input", () => { clearTimeout(searchTimer); searchTimer = setTimeout(renderPlayers, 120); });
 ["#db-team", "#db-hide"].forEach((s) => $(s).addEventListener("change", renderPlayers));
 dbPrice.addEventListener("input", renderPlayers);
+
+// ---------- My team ---------------------------------------------------------------------
+
+const myTeamInput = $("#myteam-id");
+const myStatus = $("#myteam-status");
+
+function setMyStatus(text, cls = "") {
+  myStatus.textContent = text;
+  myStatus.className = "myteam-status " + cls;
+}
+
+async function loadMyTeam(id) {
+  const btn = $("#myteam-load");
+  btn.disabled = true;
+  setMyStatus("Loading your squad…");
+  try {
+    const team = await api(`/api/team/${id}`);
+    db.mine = new Set(team.players);
+    store.set("myteam-id", id);
+    setMyStatus(`${team.name} · your ${team.players.length} players are highlighted`, "ok");
+    $("#myteam-only-wrap").hidden = false;
+    $("#myteam-clear").hidden = false;
+    renderPlayers();
+  } catch (err) {
+    setMyStatus(err.message, "err");
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+$("#myteam-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const id = myTeamInput.value.trim();
+  if (!/^\d+$/.test(id)) { setMyStatus("Enter your team ID as a number, e.g. 123456.", "err"); return; }
+  loadMyTeam(id);
+});
+$("#myteam-only").addEventListener("change", (e) => {
+  store.set("myteam-only", e.target.checked);
+  renderPlayers();
+});
+$("#myteam-clear").addEventListener("click", () => {
+  db.mine = new Set();
+  store.set("myteam-id", null);
+  myTeamInput.value = "";
+  $("#myteam-only").checked = false;
+  $("#myteam-only-wrap").hidden = true;
+  $("#myteam-clear").hidden = true;
+  setMyStatus("");
+  renderPlayers();
+});
+
+// Remember the team between visits and load it straight away; ?team=123456 also works.
+const linkedTeam = new URLSearchParams(location.search).get("team");
+const savedTeam = linkedTeam && /^\d+$/.test(linkedTeam) ? linkedTeam : store.get("myteam-id", null);
+$("#myteam-only").checked = store.get("myteam-only", false);
+if (savedTeam) {
+  myTeamInput.value = savedTeam;
+  loadMyTeam(savedTeam);
+}
 
 loadPlayers();
