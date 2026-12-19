@@ -67,48 +67,40 @@ b { font-weight: 600; }
 /* ---------- Top bar ---------- */
 .topbar {
   position: sticky; top: 0; z-index: 10;
-  display: flex; align-items: center; justify-content: space-between; gap: 16px;
-  padding: 12px clamp(16px, 4vw, 40px);
-  background: rgba(5, 7, 15, .6);
-  backdrop-filter: blur(18px) saturate(1.4);
-  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  display: flex; align-items: stretch; justify-content: space-between; gap: 16px;
+  height: 64px; padding: 0 clamp(16px, 4vw, 40px);
+  background: rgba(5, 7, 15, .82);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
   border-bottom: 1px solid var(--line);
 }
-.topbar::after {
-  content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 1px;
-  background: linear-gradient(90deg, transparent, rgba(0, 255, 135, .5), rgba(4, 245, 255, .5), transparent);
-  opacity: .6;
+.brand { display: flex; align-items: center; gap: 14px; }
+.signature { display: block; height: 46px; width: auto; }
+.signature.sm { height: 28px; opacity: .55; }
+.brand-name {
+  padding-left: 14px; border-left: 1px solid var(--line-strong);
+  font: 500 15px/1 var(--display); letter-spacing: 2.5px; text-transform: uppercase; color: var(--muted);
 }
-.brand { display: flex; align-items: center; gap: 12px; }
-.brand-mark {
-  position: relative; width: 42px; height: 42px; border-radius: 13px; flex: none;
-  display: grid; place-items: center; overflow: hidden;
-  background: var(--grad); color: #04121a;
-  font: 800 19px var(--display); letter-spacing: .5px;
-  box-shadow: 0 0 28px rgba(0, 255, 135, .35), inset 0 1px 0 rgba(255, 255, 255, .5);
+.brand-name b { font-weight: 800; color: var(--text); margin-right: 6px; }
+.nav { display: flex; align-items: stretch; gap: 28px; }
+.tabs { display: flex; gap: 26px; }
+.nav .tabs a {
+  position: relative; display: flex; align-items: center;
+  font-weight: 600; font-size: 14px; color: var(--muted); transition: color .15s;
 }
-.brand-mark span { position: relative; z-index: 1; }
-.brand-mark::before {
-  content: ""; position: absolute; inset: -40%;
-  background: conic-gradient(from 0deg, transparent 0 70%, rgba(255, 255, 255, .7) 80%, transparent 90%);
-  animation: spin 4s linear infinite;
+.nav .tabs a:hover { color: var(--text); }
+.nav .tabs a.active { color: var(--text); }
+.nav .tabs a.active::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: var(--green);
 }
-.brand-mark.sm { width: 30px; height: 30px; border-radius: 9px; font-size: 14px; }
-@keyframes spin { to { transform: rotate(1turn); } }
-.brand-name { font: 700 24px/1 var(--display); letter-spacing: .5px; text-transform: uppercase; }
-.brand-sub { color: var(--muted); font-size: 12px; margin-top: 3px; }
-.nav { display: flex; align-items: center; gap: 6px; }
-.nav a {
-  padding: 8px 14px; border-radius: 99px; color: var(--muted); font-weight: 600; font-size: 13px;
-  transition: color .2s, background .2s;
+.deadline {
+  display: flex; align-items: center; gap: 10px; align-self: center;
+  padding-left: 26px; border-left: 1px solid var(--line-strong);
+  font-size: 12px; color: var(--muted);
 }
-.nav a:hover { color: var(--text); background: rgba(255, 255, 255, .06); }
-.live-pill {
-  display: inline-flex; align-items: center; gap: 8px; margin-left: 8px;
-  padding: 7px 13px; border-radius: 99px; font-size: 12px; font-weight: 700; letter-spacing: .3px;
-  color: var(--green); background: rgba(0, 255, 135, .08); border: 1px solid rgba(0, 255, 135, .25);
-}
-.live-pill i, .eyebrow i {
+.deadline b { font: 700 18px/1 var(--display); letter-spacing: .5px; color: var(--text); font-variant-numeric: tabular-nums; }
+.deadline.soon b { color: var(--amber); }
+.eyebrow i {
   width: 7px; height: 7px; border-radius: 50%; background: var(--green);
   box-shadow: 0 0 0 0 rgba(0, 255, 135, .7); animation: pulse 1.8s infinite;
 }
@@ -564,15 +556,11 @@ input[type="range"]::-moz-range-thumb { width: 14px; height: 14px; border: 4px s
 .chips button.active { background: var(--grad); color: #04121a; box-shadow: 0 4px 14px -4px rgba(0, 255, 135, .6); }
 
 .footer {
-  display: flex; align-items: center; justify-content: center; gap: 12px;
+  display: flex; align-items: center; justify-content: center; gap: 14px;
   color: var(--muted); font-size: 12px; padding: 18px 20px 40px;
 }
 
 /* ---------- Tabs ---------- */
-.tabs { display: flex; gap: 4px; padding: 4px; border-radius: 99px; background: rgba(255, 255, 255, .04); border: 1px solid var(--line-strong); }
-.nav .tabs a { padding: 7px 16px; border-radius: 99px; font-weight: 700; font-size: 13px; color: var(--muted); transition: color .2s, background .2s, box-shadow .2s; }
-.nav .tabs a:hover { color: var(--text); background: rgba(255, 255, 255, .06); }
-.nav .tabs a.active { background: var(--grad); color: #04121a; box-shadow: 0 4px 16px -4px rgba(0, 255, 135, .6); }
 body[data-view="odds"] .hero, body[data-view="odds"] .picks-wrap, body[data-view="odds"] #players-main { display: none; }
 
 /* ---------- Team odds view ---------- */
@@ -804,11 +792,15 @@ body[data-view="odds"] .hero, body[data-view="odds"] .picks-wrap, body[data-view
   .leaders { grid-template-columns: 1fr; }
   .filters { grid-template-columns: 1fr 1fr; }
   .filters .search { grid-column: 1 / -1; }
-  .live-pill { display: none; }
+  #deadline-label { display: none; }
+  .deadline { padding-left: 18px; }
+  .nav { gap: 18px; }
+  .tabs { gap: 18px; }
 }
 @media (max-width: 640px) {
   .topbar { padding: 10px 16px; }
-  .brand-sub { display: none; }
+  .brand-name { display: none; }
+  .signature { height: 40px; }
   .filters { grid-template-columns: 1fr; }
   .stats { grid-template-columns: 1fr 1fr; }
   .stat b { font-size: 34px; }

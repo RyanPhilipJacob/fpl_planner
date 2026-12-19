@@ -428,6 +428,25 @@ const HORIZON = 5;   // the site always shows the next 5 gameweeks
 const dbPrice = $("#db-price");
 const dbPriceOut = $('output[data-for="db-price"]');
 
+// Countdown to the next FPL deadline in the top bar.
+let deadlineTimer = null;
+function showDeadline(gw, iso) {
+  const el = $("#deadline"), when = iso ? new Date(iso) : null;
+  clearInterval(deadlineTimer);
+  if (!when || isNaN(when)) { el.hidden = true; return; }
+  $("#deadline-label").textContent = `GW${gw} deadline`;
+  el.title = when.toLocaleString(undefined, { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
+  const tick = () => {
+    const mins = Math.floor((when - Date.now()) / 6e4);
+    const d = Math.floor(mins / 1440), h = Math.floor(mins % 1440 / 60), m = mins % 60;
+    $("#deadline-left").textContent = mins < 0 ? "passed" : d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : `${m}m`;
+    el.classList.toggle("soon", mins >= 0 && mins < 24 * 60);
+  };
+  tick();
+  deadlineTimer = setInterval(tick, 30e3);
+  el.hidden = false;
+}
+
 async function loadPlayers() {
   const h = HORIZON;
   db.horizon = h;
@@ -440,7 +459,7 @@ async function loadPlayers() {
     db.byId = new Map(data.players.map((x) => [x.id, x]));
     applyAllOverrides();
     renderBudgetResults();
-    $("#gw-label").textContent = `Projections for GW${data.gw}–GW${data.gw + data.horizon - 1}`;
+    showDeadline(data.gw, data.deadline);
     const teams = [...new Set(data.players.map((x) => x.team))].sort();
     const sel = $("#db-team"), cur = sel.value;
     sel.innerHTML = `<option value="">All teams</option>` + teams.map((t) => `<option>${esc(t)}</option>`).join("");

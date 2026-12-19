@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/style.css?v=9">
+  <link rel="stylesheet" href="/style.css?v=10">
 </head>
 <body>
   <div class="bg" aria-hidden="true">
@@ -32,19 +32,16 @@
   </div>
 
   <header class="topbar">
-    <div class="brand">
-      <div class="brand-mark"><span>FP</span></div>
-      <div>
-        <div class="brand-name">FPL <span class="grad">Planner</span></div>
-        <div class="brand-sub" id="gw-label">Projected points for every player</div>
-      </div>
-    </div>
+    <a class="brand" href="#players" aria-label="FPL Planner home">
+      <img class="signature" src="/signature.png" alt="" width="256" height="200">
+      <span class="brand-name"><b>FPL</b>Planner</span>
+    </a>
     <nav class="nav">
       <div class="tabs" role="tablist">
         <a href="#players" data-view="players" class="active">Players</a>
         <a href="#odds" data-view="odds">Team odds</a>
       </div>
-      <span class="live-pill"><i></i>Live data</span>
+      <span class="deadline" id="deadline" hidden><span id="deadline-label">Deadline</span><b id="deadline-left"></b></span>
     </nav>
   </header>
 
@@ -204,11 +201,11 @@
   </div>
 
   <footer class="footer">
-    <div class="brand-mark sm"><span>FP</span></div>
+    <img class="signature sm" src="/signature.png" alt="" width="256" height="200">
     <span>Data from the official FPL API · Clean sheet and goal odds from Solio FPL</span>
   </footer>
 
-  <script src="/app.js?v=7"></script>
+  <script src="/app.js?v=10"></script>
   <script src="/odds.js?v=9"></script>
 </body>
 </html>

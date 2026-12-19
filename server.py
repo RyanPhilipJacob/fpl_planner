@@ -111,6 +111,15 @@ def player_json(r, horizon: int, fixtures: dict[int, list[dict]],
     }
 
 
+def next_deadline(gw: int) -> str | None:
+    """The FPL transfer deadline of gameweek `gw` (from the cached bootstrap data)."""
+    try:
+        events = fpl_data.fetch_bootstrap()["events"]
+    except requests.RequestException:
+        return None
+    return next((ev["deadline_time"] for ev in events if ev["id"] == gw), None)
+
+
 # ---- Routes ---------------------------------------------------------------------
 
 @app.get("/api/players")
@@ -127,6 +136,7 @@ def players(response: Response):
     response.headers["Cache-Control"] = "public, max-age=0, s-maxage=900, stale-while-revalidate=3600"
     return {
         "gw": data.gw,
+        "deadline": next_deadline(data.gw),   # ISO time of that gameweek's FPL deadline
         "horizon": data.horizon,
         "odds": list(data.odds_fixtures),
         "model": MODEL_KEY,
