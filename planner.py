@@ -25,6 +25,7 @@ class PlayerData:
     odds_fixtures: tuple[int, int] = (0, 0)   # (matches with bookmaker odds, matches in window)
     fixtures: pd.DataFrame | None = None      # team, gw, opp_name, home, difficulty
     gw_xp: pd.DataFrame | None = None         # player id x gameweek -> xP in that gameweek
+    detail: pd.DataFrame | None = None        # per player and match: id, gw, slot, xmin, xg, xa, cs, dc
 
 
 @dataclass
@@ -58,19 +59,33 @@ def load_player_data(horizon: int = 5, refresh: bool = False) -> PlayerData:
     base, played = fpl_data.load_players(bootstrap), fpl_data.finished_gameweeks(bootstrap)
     overrides = fpl_data.load_overrides(base)
     players = fpl_data.project_points(base, fixtures, played, odds, profile)
-    # The projection is a sum over fixtures, so projecting one gameweek at a time splits
-    # the total exactly (a double gameweek sums both matches, a blank is 0). Manual minutes
-    # overrides apply per gameweek, so the total is the sum of the gameweeks.
-    gw_xp = pd.DataFrame({
-        g: fpl_data.project_points(base, fixtures[fixtures["gw"] == g], played, odds, profile,
-                                   overrides[overrides["gw"] == g])["xp"].to_numpy()
-        for g in range(gw, gw + horizon)}, index=players["id"].to_numpy())
+    # The projection is a sum over fixtures, so projecting one match at a time splits the
+    # total exactly. `slot` numbers a team's matches within a gameweek (0, and 1 in a
+    # double gameweek). Manual minutes overrides apply per gameweek, so the total is the
+    # sum of the matches.
+    fixtures = fixtures.sort_values("gw", kind="stable")
+    fixtures = fixtures.assign(slot=fixtures.groupby(["team", "gw"]).cumcount())
+    ids = players["id"].to_numpy()
+    gw_xp = pd.DataFrame(0.0, index=ids, columns=range(gw, gw + horizon))
+    details = []
+    for (g, slot), fx in fixtures.groupby(["gw", "slot"]):
+        p = fpl_data.project_points(base, fx, played, odds, profile,
+                                    overrides[overrides["gw"] == g])
+        gw_xp[g] += p["xp"].to_numpy()
+        playing = p["n_fixtures"] > 0          # only players whose team plays in this slot
+        details.append(pd.DataFrame({
+            "id": p.loc[playing, "id"], "gw": g, "slot": slot,
+            "xmin": p.loc[playing, "exp_minutes"], "xg": p.loc[playing, "exp_xg"],
+            "xa": p.loc[playing, "exp_xa"], "cs": p.loc[playing, "cs_chance"],
+            "dc": p.loc[playing, "dc_chance"]}))
     players["xp"] = gw_xp.sum(axis=1).round(2).to_numpy()
+    detail = (pd.concat(details, ignore_index=True) if details
+              else pd.DataFrame(columns=["id", "gw", "slot", "xmin", "xg", "xa", "cs", "dc"]))
     names = {t["id"]: t["short_name"] for t in bootstrap["teams"]}
     return PlayerData(players, fpl_data.fixture_strings(bootstrap, fixtures), gw, horizon,
                       fpl_data.odds_coverage(fixtures, odds),
-                      fixtures.assign(opp_name=fixtures["opp"].map(names)).sort_values("gw"),
-                      gw_xp)
+                      fixtures.assign(opp_name=fixtures["opp"].map(names)),
+                      gw_xp, detail)
 
 
 def now_costs(players: pd.DataFrame) -> dict[int, int]:

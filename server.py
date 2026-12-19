@@ -61,13 +61,27 @@ def fixtures_by_team(data: planner.PlayerData) -> dict[int, list[dict]]:
     if data.fixtures is not None:
         for r in data.fixtures.itertuples():
             out.setdefault(int(r.team), []).append(
-                {"gw": int(r.gw), "opp": r.opp_name, "home": bool(r.home),
-                 "fdr": int(r.difficulty)})
+                {"gw": int(r.gw), "slot": int(getattr(r, "slot", 0)), "opp": r.opp_name,
+                 "home": bool(r.home), "fdr": int(r.difficulty)})
     return out
 
 
+def match_details(data: planner.PlayerData) -> dict[tuple[int, int, int], dict]:
+    """(player id, gw, slot) -> that match's expected minutes, xG, xA, clean-sheet chance
+    and defensive-contribution chance (None for keepers and forwards)."""
+    if data.detail is None:
+        return {}
+    return {(int(r.id), int(r.gw), int(r.slot)): {
+        "xmin": round(float(r.xmin)), "xg": round(float(r.xg), 2), "xa": round(float(r.xa), 2),
+        "cs": round(float(r.cs), 3), "dc": None if pd.isna(r.dc) else round(float(r.dc), 3),
+    } for r in data.detail.itertuples()}
+
+
 def player_json(r, horizon: int, fixtures: dict[int, list[dict]],
-                gw_xp: pd.DataFrame | None = None) -> dict:
+                gw_xp: pd.DataFrame | None = None, details: dict | None = None) -> dict:
+    pid = int(r.id)
+    fx = [{**f, **(details or {}).get((pid, f["gw"], f["slot"]), {})}
+          for f in fixtures.get(int(r.team), [])]
     return {
         "id": int(r.id),
         "name": r.web_name,
@@ -83,7 +97,7 @@ def player_json(r, horizon: int, fixtures: dict[int, list[dict]],
         "chance": None if pd.isna(r.chance_of_playing_next_round)
                   else int(r.chance_of_playing_next_round),
         "selected": float(r.selected_by_percent),
-        "fixtures": fixtures.get(int(r.team), []),
+        "fixtures": fx,
         "gw_xp": [] if gw_xp is None else [round(float(x), 2) for x in gw_xp.loc[r.id]],
     }
 
@@ -97,7 +111,7 @@ def players(response: Response, horizon: int = Query(5, ge=1, le=8)):
         data = player_data(horizon)
     except requests.RequestException as e:
         raise HTTPException(502, f"Couldn't load data from the FPL API: {e}")
-    fx = fixtures_by_team(data)
+    fx, details = fixtures_by_team(data), match_details(data)
     p = data.players.sort_values("xp", ascending=False)
     # Let the CDN serve repeat requests for 15 minutes, and stale copies while refreshing.
     response.headers["Cache-Control"] = "public, s-maxage=900, stale-while-revalidate=3600"
@@ -107,7 +121,7 @@ def players(response: Response, horizon: int = Query(5, ge=1, le=8)):
         "odds": list(data.odds_fixtures),
         "model": MODEL_KEY,
         "gws": list(range(data.gw, data.gw + data.horizon)),
-        "players": [player_json(r, horizon, fx, data.gw_xp) for r in p.itertuples()],
+        "players": [player_json(r, horizon, fx, data.gw_xp, details) for r in p.itertuples()],
     }
 
 

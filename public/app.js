@@ -35,14 +35,62 @@ function shirt(team, pos) {
 // One cell per gameweek: the player's xP, shaded brighter for a better gameweek, with the
 // opponent(s) underneath. Blank gameweeks show a dash.
 const HEAT_LOW = 3.5, HEAT_HIGH = 7.5;   // xP that maps to the darkest / brightest shade
-function gwCell(xp, fixtures) {
+function gwCell(xp, fixtures, pid, gw) {
   if (!fixtures.length) return `<td class="gw blank">–</td>`;
   const t = Math.min(1, Math.max(0, (xp - HEAT_LOW) / (HEAT_HIGH - HEAT_LOW)));
   const opp = fixtures.map((f) => `${esc(f.opp)} ${f.home ? "H" : "A"}`).join(" + ");
-  const title = fixtures.map((f) => `${f.opp} ${f.home ? "home" : "away"} (difficulty ${f.fdr})`).join(", ");
-  return `<td class="gw${t > 0.6 ? " hot" : ""}" style="--t:${t.toFixed(3)}" title="GW${fixtures[0].gw}: ${esc(title)}">
+  return `<td class="gw${t > 0.6 ? " hot" : ""}" style="--t:${t.toFixed(3)}" data-pid="${pid}" data-gw="${gw}">
     <b>${f1(xp)}</b><span>${opp}</span></td>`;
 }
+
+// ---------- Match details box (hover a gameweek cell, or tap it on a phone) ------------
+
+const pct = (x) => `${Math.round(x * 100)}%`;
+const tip = document.createElement("div");
+tip.className = "tip";
+tip.hidden = true;
+document.body.appendChild(tip);
+
+function tipHtml(player, gw) {
+  const i = db.data.gws.indexOf(gw);
+  const matches = player.fixtures.filter((f) => f.gw === gw);
+  return `<div class="tip-head"><b>${esc(player.name)}</b> · GW${gw}<span>${f1(player.gw_xp[i])} xP</span></div>` +
+    matches.map((f) => `
+      <div class="tip-match">${esc(f.opp)} (${f.home ? "H" : "A"}) <i class="fdr-${f.fdr}">FDR ${f.fdr}</i></div>
+      ${f.xmin == null ? "" : `<dl>
+        <dt>xMins</dt><dd>${f.xmin}</dd>
+        <dt>xG</dt><dd>${f.xg.toFixed(2)}</dd>
+        <dt>xA</dt><dd>${f.xa.toFixed(2)}</dd>
+        <dt>Clean sheet</dt><dd>${pct(f.cs)}</dd>
+        ${f.dc == null ? "" : `<dt>DefCon hit</dt><dd>${pct(f.dc)}</dd>`}
+      </dl>`}`).join("");
+}
+
+function showTip(cell, x, y) {
+  const player = db.byId.get(Number(cell.dataset.pid));
+  if (!player) return;
+  tip.innerHTML = tipHtml(player, Number(cell.dataset.gw));
+  tip.hidden = false;
+  const pad = 14, w = tip.offsetWidth, h = tip.offsetHeight;
+  let left = x + pad, top = y + pad;
+  if (left + w > innerWidth - 8) left = x - w - pad;
+  if (top + h > innerHeight - 8) top = y - h - pad;
+  tip.style.left = `${Math.max(8, left)}px`;
+  tip.style.top = `${Math.max(8, top)}px`;
+}
+
+const table = document.getElementById("db-table");
+table.addEventListener("mousemove", (e) => {
+  const cell = e.target.closest("td.gw[data-pid]");
+  if (cell) showTip(cell, e.clientX, e.clientY); else tip.hidden = true;
+});
+table.addEventListener("mouseleave", () => { tip.hidden = true; });
+// Touch screens: tap a cell to show its box, tap anywhere else to hide it.
+document.addEventListener("click", (e) => {
+  const cell = e.target.closest("td.gw[data-pid]");
+  if (cell) showTip(cell, e.clientX, e.clientY); else tip.hidden = true;
+});
+addEventListener("scroll", () => { tip.hidden = true; }, true);
 
 function statusDot(p) {
   if (p.status === "a") return "";
@@ -92,6 +140,7 @@ async function loadPlayers() {
     const data = await api(`/api/players?horizon=${h}`);
     if (db.horizon !== h) return;  // a newer request superseded this one
     db.data = data;
+    db.byId = new Map(data.players.map((x) => [x.id, x]));
     $("#gw-label").textContent = `Projections for GW${data.gw}–GW${data.gw + data.horizon - 1}`;
     const teams = [...new Set(data.players.map((x) => x.team))].sort();
     const sel = $("#db-team"), cur = sel.value;
@@ -164,7 +213,7 @@ function renderPlayers() {
         <td class="num">${f1(x.selected)}%</td>
         <td class="num"><b>${f1(x.xp)}</b></td>
         <td class="num">${f1(x.xp_gw)}</td>
-        ${d.gws.map((g, i) => gwCell(x.gw_xp[i], fixturesIn(x, g))).join("")}
+        ${d.gws.map((g, i) => gwCell(x.gw_xp[i], fixturesIn(x, g), x.id, g)).join("")}
       </tr>`).join("")
       : `<tr><td colspan="${cols.length}" class="muted" style="text-align:center;padding:30px">No players match these filters.</td></tr>`}
     </tbody>`;

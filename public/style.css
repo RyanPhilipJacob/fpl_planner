@@ -161,6 +161,23 @@ input[type="range"]::-moz-range-thumb { width: 18px; height: 18px; border: 0; bo
 .status-dot.d { background: var(--amber); }
 .status-dot.x { background: var(--pink); }
 
+/* ---------- Match details box ---------- */
+.tip {
+  position: fixed; z-index: 50; pointer-events: none; min-width: 190px;
+  background: rgba(15, 20, 36, .97); border: 1px solid var(--line-strong); border-radius: 12px;
+  padding: 10px 12px; font-size: 12px; box-shadow: 0 12px 32px rgba(0, 0, 0, .5);
+  backdrop-filter: blur(8px);
+}
+.tip-head { display: flex; gap: 6px; align-items: baseline; color: var(--muted); }
+.tip-head b { color: var(--text); font-size: 13px; }
+.tip-head span { margin-left: auto; padding-left: 12px; color: var(--green); font-weight: 700; }
+.tip-match { margin: 8px 0 4px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+.tip-match i { font-style: normal; font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 5px; }
+.tip dl { display: grid; grid-template-columns: auto auto; gap: 3px 18px; margin: 0; }
+.tip dt { color: var(--muted); }
+.tip dd { margin: 0; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+.table td.gw[data-pid] { cursor: default; }
+
 /* ---------- My team ---------- */
 .myteam {
   display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 16px;

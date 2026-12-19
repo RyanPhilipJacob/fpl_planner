@@ -382,6 +382,11 @@ def project_points(players: pd.DataFrame, fixtures: pd.DataFrame, gws_played: in
     df["cs_chance"] = team("p_cs")       # sum of P(CS)
     df["gc_penalty"] = team("gc_pen")    # sum of expected -1-per-2-conceded deductions
 
+    # Per-match details for display (summed over fixtures when there are several).
+    df["exp_xg"] = m90 * df["expected_goals_per_90"] * df["attack_factor"]
+    df["exp_xa"] = m90 * df["expected_assists_per_90"] * df["attack_factor"]
+    df["dc_chance"] = (dc / DC_PTS).where(threshold.notna())   # P(plays and hits threshold)
+
     defence = p60 * (pos.map(CS_PTS) * df["cs_chance"]
                      - df["gc_penalty"].where(pos.isin(["GKP", "DEF"]), 0.0))
     saves = (df["saves_per_90"] * m90 * team("opp_att") / 3).where(pos == "GKP", 0.0)

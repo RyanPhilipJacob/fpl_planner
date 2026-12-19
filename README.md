@@ -39,6 +39,8 @@ uvicorn server:app --reload
 
 then open http://127.0.0.1:8000.
 
+Hover over a gameweek cell (or tap it on a phone) to see that match's expected minutes, xG, xA, clean-sheet chance and, for defenders and midfielders, the chance of earning defensive-contribution points.
+
 Enter your FPL team ID in **My FPL team ID** and click **Load my team** to highlight the 15 players in your squad; tick **My team only** to show just them. The site remembers your team ID in your browser, and a link like `/?team=123456` loads a team straight away.
 
 To deploy, import the GitHub repo at [vercel.com/new](https://vercel.com/new) and keep the default settings. `pyproject.toml` tells Vercel to serve `server:app`, and Vercel serves `public/` from its CDN. Every push to `main` redeploys.
