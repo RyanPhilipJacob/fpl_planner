@@ -196,6 +196,16 @@ input[type="range"]::-moz-range-thumb { width: 18px; height: 18px; border: 0; bo
 }
 /* Override editor */
 .editor { pointer-events: auto; min-width: 280px; max-width: 340px; }
+.seg { display: flex; padding: 3px; gap: 3px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 10px; }
+.seg button { border: 0; background: none; border-radius: 8px; font-weight: 600; color: var(--muted); }
+.seg button.active { background: var(--surface-3); color: var(--text); }
+.ed-tabs { margin: 8px 0 4px; }
+.ed-tabs button { flex: 1; font-size: 12px; padding: 6px 10px; }
+.table .pl[data-player] { cursor: pointer; }
+.all-badge {
+  font-size: 9px; font-weight: 800; letter-spacing: .5px; color: #1a1205; background: var(--amber);
+  border-radius: 4px; padding: 1px 5px; margin-left: 6px; vertical-align: middle;
+}
 .ed-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px 10px; margin: 6px 0 4px; }
 .ed-grid label { display: flex; flex-direction: column; gap: 3px; color: var(--muted); font-size: 11px; }
 .ed-grid input { width: 100%; padding: 7px 9px; border-radius: 8px; font-size: 13px; }

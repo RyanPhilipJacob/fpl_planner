@@ -54,11 +54,15 @@ function poissonAtLeast(mu, k) {
 // Overrides: "playerId:gw:slot" -> {xmin, xg, xa, cs, dc}, saved in this browser.
 let overrides = store.get("overrides", {});
 const ovKey = (pid, f) => `${pid}:${f.gw}:${f.slot}`;
+const allKey = (pid) => `${pid}:all`;   // baseline for every match in the window
+// A match's effective overrides: the all-gameweeks baseline, then that match's own values.
+const mergedOv = (pid, f) => ({ ...(overrides[allKey(pid)] || {}), ...(overrides[ovKey(pid, f)] || {}) });
+const hasOv = (pid, f) => Boolean(overrides[allKey(pid)] || overrides[ovKey(pid, f)]);
 const saveOverrides = () => store.set("overrides", overrides);
 
 // Model values for a match, after any overrides. Overriding minutes means "he plays this
 // long": he's certain to play, and gets 60+ points if it's 60 or more.
-function matchValues(player, f, ov = overrides[ovKey(player.id, f)] || {}) {
+function matchValues(player, f, ov = mergedOv(player.id, f)) {
   const k = f.in;
   let pp = k.pp, p60 = k.p60, am = k.am;
   if (ov.xmin != null) { pp = ov.xmin > 0 ? 1 : 0; am = ov.xmin; p60 = ov.xmin >= 60 ? 1 : 0; }
@@ -83,7 +87,7 @@ function applyOverrides(player) {
   if (!player.base) player.base = { gw_xp: [...player.gw_xp] };
   player.gw_xp = db.data.gws.map((g, i) => {
     const ms = player.fixtures.filter((f) => f.gw === g && f.in);
-    if (!ms.some((f) => overrides[ovKey(player.id, f)])) return player.base.gw_xp[i];
+    if (!ms.some((f) => hasOv(player.id, f))) return player.base.gw_xp[i];
     return ms.reduce((sum, f) => sum + matchValues(player, f).xp, 0);
   });
   player.xp = player.gw_xp.reduce((a, b) => a + b, 0);
@@ -99,7 +103,7 @@ function applyAllOverrides() {
   db.data.players.forEach(applyOverrides);
   const n = Object.keys(overrides).length;
   $("#ovr-bar").hidden = n === 0;
-  $("#ovr-count").textContent = `${n} match override${n === 1 ? "" : "s"} active`;
+  $("#ovr-count").textContent = `${n} override${n === 1 ? "" : "s"} active`;
 }
 
 // One cell per gameweek: the player's xP, shaded brighter for a better gameweek, with the
@@ -109,7 +113,7 @@ function gwCell(xp, fixtures, pid, gw) {
   if (!fixtures.length) return `<td class="gw blank">–</td>`;
   const t = Math.min(1, Math.max(0, (xp - HEAT_LOW) / (HEAT_HIGH - HEAT_LOW)));
   const opp = fixtures.map((f) => `${esc(f.opp)} ${f.home ? "H" : "A"}`).join(" + ");
-  const edited = fixtures.some((f) => overrides[ovKey(pid, f)]);
+  const edited = fixtures.some((f) => hasOv(pid, f));
   return `<td class="gw${t > 0.6 ? " hot" : ""}${edited ? " edited" : ""}" style="--t:${t.toFixed(3)}" data-pid="${pid}" data-gw="${gw}">
     <b>${f1(xp)}</b><span>${opp}</span></td>`;
 }
@@ -128,7 +132,7 @@ function tipHtml(player, gw) {
   return `<div class="tip-head"><b>${esc(player.name)}</b> · GW${gw}<span>${f1(player.gw_xp[i])} xP</span></div>` +
     matches.map((f) => {
       if (!f.in) return `<div class="tip-match">${esc(f.opp)} (${f.home ? "H" : "A"})</div>`;
-      const ov = overrides[ovKey(player.id, f)] || {};
+      const ov = mergedOv(player.id, f);
       const v = matchValues(player, f);
       const mark = (k) => ov[k] != null ? ` class="ov"` : "";
       return `
@@ -141,7 +145,7 @@ function tipHtml(player, gw) {
         ${v.dc == null ? "" : `<dt>DefCon hit</dt><dd${mark("dc")}>${v.dc < 0.005 && v.dc > 0 ? "<1%" : pct(v.dc)}</dd>`}
       </dl>`;
     }).join("") +
-    `<div class="tip-foot">Click to edit${Object.keys(overrides).some((k) => k.startsWith(player.id + ":" + gw + ":")) ? " · edited values in green" : ""}</div>`;
+    `<div class="tip-foot">Click to edit${matches.some((f) => hasOv(player.id, f)) ? " · edited values in green" : ""}</div>`;
 }
 
 // Whole-player box (budget search): his next gameweeks with each match's details.
@@ -152,7 +156,7 @@ function playerTipHtml(player) {
     if (!ms.length) return `<tr><td>GW${g}</td><td colspan="${outfield ? 7 : 5}" class="muted">No match</td></tr>`;
     return ms.map((f, k) => {
       const v = f.in ? matchValues(player, f) : null;
-      const edited = overrides[ovKey(player.id, f)] ? " ov" : "";
+      const edited = hasOv(player.id, f) ? " ov" : "";
       return `<tr>
         <td>${k ? "" : `GW${g}`}</td>
         <td><i class="fdr-${f.fdr}">${esc(f.opp)} ${f.home ? "H" : "A"}</i></td>
@@ -238,50 +242,89 @@ function readEditor() {
   return out;
 }
 
-function updateEditorPreview() {
-  const { player, gw } = editing, typed = readEditor();
-  const total = player.fixtures.filter((f) => f.gw === gw && f.in)
-    .reduce((sum, f) => sum + matchValues(player, f, typed[ovKey(player.id, f)] || {}).xp, 0);
-  editor.querySelector(".ed-xp").textContent = `${f1(total)} xP`;
+// The editor works on one gameweek (mode "gw") or on the player's baseline for every
+// match in the window (mode "all"). A single match's own values beat the baseline.
+function editorMatches() {
+  const { player, gw, mode } = editing;
+  return player.fixtures.filter((f) => f.in && (mode === "all" || f.gw === gw));
 }
 
-function openEditor(cell) {
-  const player = db.byId.get(Number(cell.dataset.pid)), gw = Number(cell.dataset.gw);
-  if (!player) return;
-  const matches = player.fixtures.filter((f) => f.gw === gw && f.in);
-  if (!matches.length) return;
-  editing = { player, gw };
-  tip.hidden = true;
-  editor.innerHTML = `<div class="tip-head"><b>${esc(player.name)}</b> · GW${gw}<span class="ed-xp"></span></div>` +
-    matches.map((f) => {
-      const key = ovKey(player.id, f), ov = overrides[key] || {}, model = matchValues(player, f, {});
-      return `<div class="tip-match">${esc(f.opp)} (${f.home ? "H" : "A"}) <i class="fdr-${f.fdr}">FDR ${f.fdr}</i></div>
-        <div class="ed-grid">${fieldsFor(player, f).map((k) => {
-          const F = EDIT_FIELDS[k];
-          const val = ov[k] == null ? "" : F.show(ov[k]);
-          return `<label>${F.label}<input type="number" step="${F.step}" min="0" data-key="${key}" data-field="${k}"
-            value="${val}" placeholder="${F.show(model[k])}"></label>`;
-        }).join("")}</div>`;
+function updateEditorPreview() {
+  const { player, mode } = editing, typed = readEditor();
+  const total = editorMatches().reduce((sum, f) => {
+    const ov = mode === "all"
+      ? { ...(typed[allKey(player.id)] || {}), ...(overrides[ovKey(player.id, f)] || {}) }
+      : { ...(overrides[allKey(player.id)] || {}), ...(typed[ovKey(player.id, f)] || {}) };
+    return sum + matchValues(player, f, ov).xp;
+  }, 0);
+  editor.querySelector(".ed-xp").textContent =
+    mode === "all" ? `${f1(total)} xP over ${db.data.horizon} GWs` : `${f1(total)} xP`;
+}
+
+function fieldInputs(player, f, key, current, model) {
+  return `<div class="ed-grid">${fieldsFor(player, f).map((k) => {
+    const F = EDIT_FIELDS[k];
+    const val = current[k] == null ? "" : F.show(current[k]);
+    return `<label>${F.label}<input type="number" step="${F.step}" min="0" data-key="${key}" data-field="${k}"
+      value="${val}" placeholder="${model[k] == null ? "" : F.show(model[k])}"></label>`;
+  }).join("")}</div>`;
+}
+
+function renderEditor() {
+  const { player, gw, mode } = editing;
+  const matches = editorMatches();
+  let body;
+  if (mode === "all") {
+    // Placeholders: the model's average per match over the window.
+    const vals = matches.map((f) => matchValues(player, f, {}));
+    const avg = {};
+    for (const k of FIELDS) {
+      const xs = vals.map((v) => v[k]).filter((x) => x != null);
+      avg[k] = xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null;
+    }
+    body = `<div class="tip-match">Every match, GW${db.data.gws[0]}–GW${db.data.gws.at(-1)}</div>` +
+      fieldInputs(player, matches[0], allKey(player.id), overrides[allKey(player.id)] || {}, avg) +
+      `<p class="ed-hint">Applies to every match in the next ${db.data.horizon} gameweeks; grey values are the model's average per match. xMins keeps each fixture's xG and xA difference; typing xG or xA sets that exact value for every match. A value set for a single gameweek still wins for that gameweek.</p>`;
+  } else {
+    const base = overrides[allKey(player.id)] || {};
+    body = matches.map((f) => {
+      const key = ovKey(player.id, f);
+      return `<div class="tip-match">${esc(f.opp)} (${f.home ? "H" : "A"}) <i class="fdr-${f.fdr}">FDR ${f.fdr}</i></div>` +
+        fieldInputs(player, f, key, overrides[key] || {}, matchValues(player, f, base));
     }).join("") +
-    `<p class="ed-hint">Leave a box empty to use the model's value (shown in grey). Setting xMins assumes he plays that long.</p>
-     <div class="ed-actions">
+      `<p class="ed-hint">Leave a box empty to use the model's value (shown in grey${Object.keys(base).length ? ", including your all-gameweeks values" : ""}). Setting xMins assumes he plays that long.</p>`;
+  }
+  editor.innerHTML = `<div class="tip-head"><b>${esc(player.name)}</b><span class="ed-xp"></span></div>
+    <div class="seg ed-tabs">
+      ${gw ? `<button type="button" data-mode="gw" class="${mode === "gw" ? "active" : ""}">GW${gw} only</button>` : ""}
+      <button type="button" data-mode="all" class="${mode === "all" ? "active" : ""}">All ${db.data.horizon} GWs</button>
+    </div>` + body +
+    `<div class="ed-actions">
        <button type="button" class="btn-link" data-act="reset">Reset</button>
        <button type="button" class="btn-ghost-sm" data-act="cancel">Cancel</button>
        <button type="submit" class="btn-load">Save</button>
      </div>`;
-  editor.hidden = false;
-  const r = cell.getBoundingClientRect();
-  placeBox(editor, r.right - 10, r.top);
   updateEditorPreview();
+}
+
+// Open from a gameweek cell (that gameweek) or from a player's name (all gameweeks).
+function openEditor(player, gw, mode, rect) {
+  if (!player || !player.fixtures.some((f) => f.in)) return;
+  if (mode === "gw" && !player.fixtures.some((f) => f.in && f.gw === gw)) return;
+  editing = { player, gw, mode };
+  tip.hidden = true;
+  renderEditor();
+  editor.hidden = false;
+  placeBox(editor, rect.right - 10, rect.top);
   editor.querySelector("input")?.focus();
 }
 
 function closeEditor() { editor.hidden = true; editing = null; }
 
 function commitEditor(typed) {
-  const { player, gw } = editing;
-  for (const f of player.fixtures.filter((f) => f.gw === gw && f.in)) {
-    const key = ovKey(player.id, f);
+  const { player, mode } = editing;
+  const keys = mode === "all" ? [allKey(player.id)] : editorMatches().map((f) => ovKey(player.id, f));
+  for (const key of keys) {
     if (typed[key] && Object.keys(typed[key]).length) overrides[key] = typed[key]; else delete overrides[key];
   }
   closeEditor();
@@ -293,6 +336,14 @@ function commitEditor(typed) {
 editor.addEventListener("input", updateEditorPreview);
 editor.addEventListener("submit", (e) => { e.preventDefault(); commitEditor(readEditor()); });
 editor.addEventListener("click", (e) => {
+  const mode = e.target.dataset?.mode;
+  if (mode && mode !== editing.mode) {
+    // Switching tabs keeps nothing typed: each tab edits its own values.
+    editing.mode = mode;
+    renderEditor();
+    editor.querySelector("input")?.focus();
+    return;
+  }
   const act = e.target.dataset?.act;
   if (act === "reset") commitEditor({});
   if (act === "cancel") closeEditor();
@@ -309,7 +360,9 @@ document.addEventListener("click", (e) => {
   if (editor.contains(e.target)) return;
   const cell = e.target.closest("td.gw[data-pid]");
   const person = e.target.closest(".combo-p[data-player]");
-  if (cell) openEditor(cell);
+  const nameCell = e.target.closest("#db-table td .pl[data-player]");
+  if (cell) openEditor(db.byId.get(Number(cell.dataset.pid)), Number(cell.dataset.gw), "gw", cell.getBoundingClientRect());
+  else if (nameCell) openEditor(db.byId.get(Number(nameCell.dataset.player)), null, "all", nameCell.getBoundingClientRect());
   else if (person) showPlayerTip(person, e.clientX, e.clientY);   // tap on touch screens
   else { tip.hidden = true; if (!editor.hidden) closeEditor(); }
 });
@@ -416,8 +469,8 @@ function renderPlayers() {
     ).join("")}</tr></thead>
     <tbody>${rows.length ? rows.map((x) => `
       <tr class="${db.mine.has(x.id) ? "mine" : ""}">
-        <td><div class="pl">${shirt(x.team, x.pos)}<div>
-          <div class="pl-name">${esc(x.name)}${statusDot(x)}${db.mine.has(x.id) ? `<span class="mine-badge">MINE</span>` : ""}</div>
+        <td><div class="pl" data-player="${x.id}" title="Click to change his values for all ${d.horizon} gameweeks">${shirt(x.team, x.pos)}<div>
+          <div class="pl-name">${esc(x.name)}${statusDot(x)}${db.mine.has(x.id) ? `<span class="mine-badge">MINE</span>` : ""}${overrides[allKey(x.id)] ? `<span class="all-badge" title="You've changed his values for all gameweeks">EDITED</span>` : ""}</div>
           <div class="pl-team"><span class="pos pos-${x.pos}">${POS_LABEL[x.pos]}</span> ${esc(x.team)}</div></div></div></td>
         <td class="num">${money(x.price)}</td>
         <td class="num">${f1(x.form)}</td>
