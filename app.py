@@ -33,7 +33,7 @@ def model_key() -> str:
     Streamlit only drops a cache when the cached function's own source changes, not
     when code it calls in another module does.
     """
-    files = [Path(fpl_data.__file__), Path(planner.__file__), fpl_data.ODDS_PATH]
+    files = [Path(fpl_data.__file__), Path(planner.__file__), fpl_data.ODDS_PATH, fpl_data.OVERRIDES_PATH]
     src = b"".join(f.read_bytes() for f in files if f.exists())
     return hashlib.sha256(src).hexdigest()[:12]
 

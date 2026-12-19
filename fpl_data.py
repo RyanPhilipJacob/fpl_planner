@@ -16,6 +16,7 @@ BASE_URL = "https://fantasy.premierleague.com/api"
 CACHE_DIR = (Path(tempfile.gettempdir()) / "fpl-planner" if os.environ.get("VERCEL")
              else Path(__file__).parent / "data")
 ODDS_PATH = Path(__file__).parent / "odds.csv"   # optional bookmaker odds per fixture
+OVERRIDES_PATH = Path(__file__).parent / "overrides.csv"  # optional manual minutes per gameweek
 CACHE_TTL_SECONDS = 60 * 60  # refresh at most hourly
 POSITIONS = {1: "GKP", 2: "DEF", 3: "MID", 4: "FWD"}
 HOME_ADJ, AWAY_ADJ = 1.05, 0.95   # small home/away tweak to attacking output
@@ -285,7 +286,8 @@ def fixture_terms(fixtures: pd.DataFrame, strengths: pd.DataFrame,
 
 def project_points(players: pd.DataFrame, fixtures: pd.DataFrame, gws_played: int,
                    odds: pd.DataFrame | None = None,
-                   profile: pd.DataFrame | None = None) -> pd.DataFrame:
+                   profile: pd.DataFrame | None = None,
+                   overrides: pd.DataFrame | None = None) -> pd.DataFrame:
     """Projected total points over the fixture window, in column `xp`.
 
     Per fixture, summed over the window (double gameweeks count twice, blanks zero):
@@ -313,6 +315,9 @@ def project_points(players: pd.DataFrame, fixtures: pd.DataFrame, gws_played: in
     Where `odds` has bookmaker figures for a fixture, they replace A, E(GC), P(CS) and the
     opponent's attack for that fixture (see fixture_terms).
     availability = chance_of_playing_next_round (0 if injured/suspended/gone).
+    overrides  = manual expectations (columns id, start, minutes) that replace the minutes
+                 model for those players: P(plays) = start, minutes per appearance =
+                 minutes, and he reaches 60 if minutes >= 60. Pass one gameweek's rows.
     """
     df = players.copy()
     gws = max(gws_played, 1)
@@ -334,6 +339,14 @@ def project_points(players: pd.DataFrame, fixtures: pd.DataFrame, gws_played: in
         df["involvement"] = (starts / gws).clip(upper=1.0)
         df["share_60"] = (start_minutes >= 60).astype(float)
         df["app_minutes"] = start_minutes
+    if overrides is not None and not overrides.empty:
+        o = overrides.set_index("id")
+        rows = df["id"].isin(o.index)
+        ids = df.loc[rows, "id"]
+        df.loc[rows, "availability"] = 1.0
+        df.loc[rows, "involvement"] = ids.map(o["start"]).to_numpy()
+        df.loc[rows, "app_minutes"] = ids.map(o["minutes"]).to_numpy()
+        df.loc[rows, "share_60"] = (ids.map(o["minutes"]) >= 60).astype(float).to_numpy()
     p_play = df["availability"] * df["involvement"]
     df["exp_minutes"] = p_play * df["app_minutes"]
     m90 = df["exp_minutes"] / 90
@@ -377,6 +390,25 @@ def project_points(players: pd.DataFrame, fixtures: pd.DataFrame, gws_played: in
                 + m90 * attack90 * df["attack_factor"]
                 + defence + saves).round(2)
     return df
+
+
+def load_overrides(players: pd.DataFrame, path: Path = OVERRIDES_PATH) -> pd.DataFrame:
+    """Manual minutes expectations: one row per player and gameweek.
+
+    CSV columns: player (FPL web name, for readability), id (FPL element id), gw,
+    start (chance he plays, 0-1, or a percentage) and minutes (expected minutes if he plays).
+    """
+    cols = ["id", "gw", "start", "minutes"]
+    if not path.exists():
+        return pd.DataFrame(columns=cols)
+    df = pd.read_csv(path)
+    unknown = set(df["id"]) - set(players["id"])
+    if unknown:
+        raise ValueError(f"{path.name}: unknown player ids {sorted(unknown)}")
+    df["start"] = df["start"].where(df["start"] <= 1, df["start"] / 100)
+    if not df["start"].between(0, 1).all() or not df["minutes"].between(0, 90).all():
+        raise ValueError(f"{path.name}: start must be 0-1 (or 0-100%) and minutes 0-90")
+    return df[cols]
 
 
 def fixture_strings(bootstrap: dict, fixtures: pd.DataFrame) -> dict[int, str]:

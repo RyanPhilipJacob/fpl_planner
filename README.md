@@ -85,6 +85,17 @@ FWD = appearance + (m/90) × A × (4 × xG/90 + 3 × xA/90) + bonus
 - **Bonus**: bonus points per 90 × m/90.
 - **Small samples**: every per-90 rate (xG, xA, defensive contributions, saves, bonus) is pulled toward the position average as if the player had also played 180 minutes at that average. A player back from injury with one 90-minute game is mostly average; a regular with 1,200 minutes is barely affected.
 
+### Manual minutes overrides
+
+To set your own expectation for a player in specific gameweeks (team news, rotation), add rows to `overrides.csv`:
+
+```
+player,id,gw,start,minutes
+Calafiori,8,17,1,72
+```
+
+`start` is the chance he plays (0–1, or a percentage) and `minutes` is how long he plays if he does. Each row replaces the minutes model for that player in that gameweek only; other gameweeks are unchanged. `id` is the FPL element id (`player` is only for readability).
+
 ### Bookmaker odds
 
 If `odds.csv` has bookmaker figures for a fixture, they replace the xG estimates for that fixture:

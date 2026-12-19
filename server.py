@@ -34,7 +34,7 @@ app = FastAPI(title="FPL Player Database API")
 # hash of the model code and odds file, so a redeploy with a changed model starts fresh.
 
 def model_key() -> str:
-    files = [Path(fpl_data.__file__), Path(planner.__file__), fpl_data.ODDS_PATH]
+    files = [Path(fpl_data.__file__), Path(planner.__file__), fpl_data.ODDS_PATH, fpl_data.OVERRIDES_PATH]
     return hashlib.sha256(b"".join(f.read_bytes() for f in files if f.exists())).hexdigest()[:12]
 
 

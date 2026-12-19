@@ -56,13 +56,16 @@ def load_player_data(horizon: int = 5, refresh: bool = False) -> PlayerData:
     profile = fpl_data.minutes_profile(
         fpl_data.fetch_match_history(bootstrap, all_fixtures, refresh))
     base, played = fpl_data.load_players(bootstrap), fpl_data.finished_gameweeks(bootstrap)
+    overrides = fpl_data.load_overrides(base)
     players = fpl_data.project_points(base, fixtures, played, odds, profile)
     # The projection is a sum over fixtures, so projecting one gameweek at a time splits
-    # the total exactly (a double gameweek sums both matches, a blank is 0).
+    # the total exactly (a double gameweek sums both matches, a blank is 0). Manual minutes
+    # overrides apply per gameweek, so the total is the sum of the gameweeks.
     gw_xp = pd.DataFrame({
-        g: fpl_data.project_points(base, fixtures[fixtures["gw"] == g], played, odds,
-                                   profile)["xp"].to_numpy()
+        g: fpl_data.project_points(base, fixtures[fixtures["gw"] == g], played, odds, profile,
+                                   overrides[overrides["gw"] == g])["xp"].to_numpy()
         for g in range(gw, gw + horizon)}, index=players["id"].to_numpy())
+    players["xp"] = gw_xp.sum(axis=1).round(2).to_numpy()
     names = {t["id"]: t["short_name"] for t in bootstrap["teams"]}
     return PlayerData(players, fpl_data.fixture_strings(bootstrap, fixtures), gw, horizon,
                       fpl_data.odds_coverage(fixtures, odds),
