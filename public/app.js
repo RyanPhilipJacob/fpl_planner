@@ -289,21 +289,12 @@ async function api(path) {
 // ---------- Player database ---------------------------------------------------------------
 
 const db = { data: null, horizon: null, sort: { key: "xp", asc: false }, pos: new Set(), mine: new Set() };
-const dbHorizon = $("#db-horizon");
-const dbHorizonOut = $('output[data-for="db-horizon"]');
+const HORIZON = 5;   // the site always shows the next 5 gameweeks
 const dbPrice = $("#db-price");
 const dbPriceOut = $('output[data-for="db-price"]');
 
-dbHorizon.value = store.get("db-horizon", dbHorizon.value);
-dbHorizonOut.textContent = dbHorizon.value;
-dbHorizon.addEventListener("input", () => {
-  dbHorizonOut.textContent = dbHorizon.value;
-  store.set("db-horizon", dbHorizon.value);
-});
-dbHorizon.addEventListener("change", () => loadPlayers());
-
 async function loadPlayers() {
-  const h = Number(dbHorizon.value);
+  const h = HORIZON;
   db.horizon = h;
   $("#db-caption").textContent = "Loading players…";
   $("#db-table").innerHTML = `<tbody><tr><td><div class="loading"><div class="ball"></div><p>Loading projections…</p></div></td></tr></tbody>`;

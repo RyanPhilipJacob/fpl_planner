@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pandas as pd
 import requests
-from fastapi import FastAPI, HTTPException, Query, Response
+from fastapi import FastAPI, HTTPException, Response
 from fastapi.responses import FileResponse
 
 import fpl_data
@@ -26,6 +26,7 @@ import planner
 ROOT = Path(__file__).parent
 PUBLIC = ROOT / "public"
 CACHE_TTL = 60 * 60  # seconds; projections change slowly outside deadlines
+HORIZON = 5          # the site always shows the next 5 gameweeks
 
 app = FastAPI(title="FPL Player Database API")
 
@@ -111,8 +112,9 @@ def player_json(r, horizon: int, fixtures: dict[int, list[dict]],
 # ---- Routes ---------------------------------------------------------------------
 
 @app.get("/api/players")
-def players(response: Response, horizon: int = Query(5, ge=1, le=8)):
-    """Every player's projection over the next `horizon` gameweeks."""
+def players(response: Response):
+    """Every player's projection over the next HORIZON gameweeks."""
+    horizon = HORIZON
     try:
         data = player_data(horizon)
     except requests.RequestException as e:
