@@ -236,6 +236,37 @@ def teams(response: Response):
     }
 
 
+_form_cache: tuple[float, dict] | None = None
+
+
+@app.get("/api/form")
+def form(response: Response):
+    """The most in-form players in each position: FPL points over the last 6 finished
+    gameweeks, with the points in each of those gameweeks."""
+    global _form_cache
+    response.headers["Cache-Control"] = "public, max-age=0, s-maxage=900, stale-while-revalidate=3600"
+    if _form_cache and time.time() - _form_cache[0] < CACHE_TTL:
+        return _form_cache[1]
+    try:
+        data = player_data(HORIZON)
+        gws, pts = fpl_data.recent_points(fpl_data.fetch_bootstrap())
+    except requests.RequestException as e:
+        raise HTTPException(502, f"Couldn't load data from the FPL API: {e}")
+    p = data.players.set_index("id")
+    pts = pts[pts.index.isin(p.index)]
+    total = pts.sum(axis=1)
+    out = {}
+    for pos in ("GKP", "DEF", "MID", "FWD"):
+        ids = total[p.loc[total.index, "position"] == pos].sort_values(ascending=False).head(5).index
+        out[pos] = [{"id": int(i), "name": p.at[i, "web_name"], "team": p.at[i, "team_name"],
+                     "pos": pos, "code": int(p.at[i, "code"]),
+                     "price": round(float(p.at[i, "price"]), 1),
+                     "points": [int(x) for x in pts.loc[i]], "total": int(total[i])} for i in ids]
+    body = {"gws": gws, "positions": out}
+    _form_cache = (time.time(), body)
+    return body
+
+
 @app.get("/api/health")
 def health():
     return {"ok": True, "model": MODEL_KEY}

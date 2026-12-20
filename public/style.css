@@ -565,10 +565,41 @@ body[data-view="odds"] .hero, body[data-view="odds"] .picks-wrap, body[data-view
 
 /* ---------- Team odds view ---------- */
 .odds-view { max-width: 1480px; margin: 0 auto; padding: 0 clamp(16px, 4vw, 40px) 40px; animation: rise .5s var(--ease); }
-.odds-hero { padding: clamp(36px, 6vw, 64px) 0 26px; max-width: 860px; }
-.odds-hero > * { animation: rise .7s var(--ease) both; }
-.odds-hero > *:nth-child(2) { animation-delay: .08s; }
-.odds-hero > *:nth-child(3) { animation-delay: .16s; }
+.odds-hero {
+  display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(340px, .85fr); gap: 40px; align-items: center;
+  padding: clamp(36px, 6vw, 64px) 0 26px;
+}
+.odds-hero h1 { font-size: clamp(42px, 5.2vw, 80px); }
+.odds-hero-copy > * { animation: rise .7s var(--ease) both; }
+.odds-hero-copy > *:nth-child(2) { animation-delay: .08s; }
+.odds-hero-copy > *:nth-child(3) { animation-delay: .16s; }
+.odds-hero-copy > *:nth-child(4) { animation-delay: .24s; }
+.form-card { margin: 0; animation: rise .7s var(--ease) .2s both; }
+.form-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
+.form-head h3 { font-size: 28px; line-height: 1; }
+.form-tabs button { padding: 6px 12px; font-size: 12px; }
+.form-tabs button.active { background: var(--grad); color: #04121a; }
+.form-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.form-row {
+  display: grid; grid-template-columns: 16px 28px minmax(0, 1fr) auto 46px; align-items: center; gap: 10px;
+  padding: 7px 8px; margin: 0 -8px; border-radius: 12px; transition: background .2s;
+  animation: rise .35s var(--ease) both;
+}
+.form-row:nth-child(2) { animation-delay: .04s; } .form-row:nth-child(3) { animation-delay: .08s; }
+.form-row:nth-child(4) { animation-delay: .12s; } .form-row:nth-child(5) { animation-delay: .16s; }
+.form-row:hover { background: rgba(255, 255, 255, .04); }
+.form-rank { font: 800 15px/1 var(--display); color: var(--muted); text-align: center; }
+.form-row:first-child .form-rank { color: #ffc400; }
+.form-name b { display: block; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.form-name small { color: var(--muted); font-size: 11px; }
+/* Points in each of the 6 gameweeks as little bars; 10+ point hauls in green. */
+.form-bars { display: flex; align-items: flex-end; gap: 3px; height: 26px; cursor: help; }
+.form-bars i { width: 6px; height: calc(var(--h) * 100%); border-radius: 2px; background: rgba(255, 255, 255, .28); }
+.form-bars i.haul { background: var(--green); box-shadow: 0 0 8px rgba(0, 255, 135, .5); }
+.form-total { text-align: right; }
+.form-total b { display: block; font: 800 22px/1 var(--display); }
+.form-total small { color: var(--muted); font-size: 10px; text-transform: uppercase; letter-spacing: .5px; }
+.form-empty { color: var(--muted); padding: 20px 0; }
 .odds-note {
   display: flex; align-items: flex-start; gap: 12px; max-width: 720px; margin-top: 4px;
   padding: 12px 16px; border-radius: 14px; font-size: 13px; color: var(--muted);
@@ -783,6 +814,7 @@ body[data-view="odds"] .hero, body[data-view="odds"] .picks-wrap, body[data-view
 /* ---------- Small screens ---------- */
 @media (max-width: 1100px) {
   .hero { grid-template-columns: 1fr; gap: 28px; }
+  .odds-hero { grid-template-columns: 1fr; gap: 24px; }
   .stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .stat b { font-size: 38px; }
   .picks { grid-template-columns: repeat(5, minmax(175px, 1fr)); overflow-x: auto; padding-bottom: 8px; scroll-snap-type: x mandatory; }

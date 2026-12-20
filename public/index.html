@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/style.css?v=11">
+  <link rel="stylesheet" href="/style.css?v=12">
 </head>
 <body>
   <div class="bg" aria-hidden="true">
@@ -159,14 +159,28 @@
 
   <div id="odds-view" class="odds-view" hidden>
     <section class="odds-hero">
-      <span class="eyebrow" id="odds-eyebrow"><i></i>Bookmaker odds</span>
-      <h1>Clean sheets &amp; goals.<br><span class="grad shine">Next 5 gameweeks.</span></h1>
-      <p class="hero-lede">Every team's chance of a clean sheet and how many goals it's expected to score, match by match, from the bookmakers.</p>
-      <div class="odds-note" id="odds-note">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 11v6M12 7.5v.5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
-        <p><span id="odds-updated">Checking when the odds were last updated…</span>
-          Bookmaker odds change all the time, so they may have moved since. For information only, not betting advice.</p>
+      <div class="odds-hero-copy">
+        <span class="eyebrow" id="odds-eyebrow"><i></i>Bookmaker odds</span>
+        <h1>Clean sheets &amp; goals.<br><span class="grad shine">Next 5 gameweeks.</span></h1>
+        <p class="hero-lede">Every team's chance of a clean sheet and how many goals it's expected to score, match by match, from the bookmakers.</p>
+        <div class="odds-note" id="odds-note">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 11v6M12 7.5v.5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+          <p><span id="odds-updated">Checking when the odds were last updated…</span>
+            Bookmaker odds change all the time, so they may have moved since. For information only, not betting advice.</p>
+        </div>
       </div>
+      <aside class="card form-card" id="form-card">
+        <div class="form-head">
+          <div>
+            <span class="kicker" id="form-kicker">Last 6 gameweeks</span>
+            <h3>In form</h3>
+          </div>
+          <div class="seg form-tabs" id="form-tabs" role="tablist">
+            <button type="button" data-pos="GKP">GK</button><button type="button" data-pos="DEF">DEF</button><button type="button" data-pos="MID">MID</button><button type="button" data-pos="FWD">FWD</button>
+          </div>
+        </div>
+        <ol class="form-list" id="form-list"><li class="form-empty">Loading…</li></ol>
+      </aside>
     </section>
 
     <section class="leaders">
@@ -206,6 +220,6 @@
   </footer>
 
   <script src="/app.js?v=10"></script>
-  <script src="/odds.js?v=9"></script>
+  <script src="/odds.js?v=12"></script>
 </body>
 </html>

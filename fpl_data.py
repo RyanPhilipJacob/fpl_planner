@@ -82,6 +82,22 @@ def fetch_match_history(bootstrap: dict, fixtures: list[dict], refresh: bool = F
     return pd.DataFrame(rows, columns=["id", "gw", "fixture", "minutes"])
 
 
+def recent_points(bootstrap: dict, n: int = 6, refresh: bool = False) -> tuple[list[int], pd.DataFrame]:
+    """FPL points for every player in each of the last `n` finished gameweeks.
+
+    Returns (gameweeks, table) where table has one row per player id and one column per
+    gameweek. Reads the same per-gameweek live endpoint (and cache) as fetch_match_history.
+    """
+    checked = {ev["id"] for ev in bootstrap["events"] if ev["data_checked"]}
+    gws = sorted(ev["id"] for ev in bootstrap["events"] if ev["finished"])[-n:]
+    cols = {}
+    for gw in gws:
+        live = _get(f"event/{gw}/live/", f"live_{gw}.json", refresh,
+                    ttl=None if gw in checked else CACHE_TTL_SECONDS)
+        cols[gw] = {el["id"]: el["stats"]["total_points"] for el in live["elements"]}
+    return gws, pd.DataFrame(cols).fillna(0).astype(int)
+
+
 def minutes_profile(history: pd.DataFrame, min_injury_run: int = 3) -> pd.DataFrame:
     """Per player, from his match-by-match minutes:
 

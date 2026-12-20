@@ -354,6 +354,46 @@ function oddsCell(fs, m) {
   return `<td class="gw${t > 0.6 ? " hot" : ""}" style="--t:${t.toFixed(3)}" title="${esc(title)}"><b>${m.cell(v, fs.length)}</b><span>${opp}</span></td>`;
 }
 
+// ---------- In form: most FPL points over the last 6 gameweeks, by position ----------
+
+const fm = { data: null, pos: store.get("formPos", "MID") };
+
+async function loadForm() {
+  try {
+    fm.data = await api("/api/form");
+    renderForm();
+  } catch (err) {
+    $("#form-list").innerHTML = `<li class="form-empty">${esc(err.message)}</li>`;
+  }
+}
+
+function renderForm() {
+  const d = fm.data;
+  if (!d) return;
+  $$("#form-tabs button").forEach((b) => b.classList.toggle("active", b.dataset.pos === fm.pos));
+  $("#form-kicker").textContent = `Points, GW${d.gws[0]}–GW${d.gws.at(-1)}`;
+  const rows = d.positions[fm.pos] || [];
+  const top = Math.max(1, ...rows.flatMap((p) => p.points));
+  $("#form-list").innerHTML = rows.map((p, i) => `
+    <li class="form-row">
+      <span class="form-rank">${i + 1}</span>
+      ${face(p, "face-sm")}
+      <span class="form-name"><b>${esc(p.name)}</b><small>${esc(p.team)} · ${money(p.price)}</small></span>
+      <span class="form-bars" title="${d.gws.map((g, j) => `GW${g}: ${p.points[j]} pts`).join("\n")}">
+        ${p.points.map((x) => `<i style="--h:${Math.max(0.06, Math.max(0, x) / top).toFixed(3)}"${x >= 10 ? ' class="haul"' : ""}></i>`).join("")}
+      </span>
+      <span class="form-total"><b>${p.total}</b><small>pts</small></span>
+    </li>`).join("") || `<li class="form-empty">No players.</li>`;
+}
+
+$("#form-tabs").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-pos]");
+  if (!b) return;
+  fm.pos = b.dataset.pos;
+  store.set("formPos", fm.pos);
+  renderForm();
+});
+
 function renderLeaders(rows) {
   const list = (field, fmt, unit) => {
     const top = rows.filter((r) => r[field] != null).sort((a, b) => b[field] - a[field]).slice(0, 5);
@@ -403,6 +443,7 @@ function setView(view) {
   $("#odds-view").hidden = view !== "odds";
   $$(".tabs [data-view]").forEach((a) => a.classList.toggle("active", a.dataset.view === view));
   if (view === "odds" && !od.data) loadOdds();
+  if (view === "odds" && !fm.data) loadForm();
   scrollTo({ top: 0 });
 }
 const viewFromHash = () => setView(location.hash === "#odds" ? "odds" : "players");
