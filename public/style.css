@@ -181,6 +181,20 @@ b { font-weight: 600; }
 .form-stat-pts b { display: inline; margin: 0; font: 800 34px/1 var(--display); color: var(--green); }
 .form-stat .face-xl { right: 6px; }
 .form-stat:hover .face-xl img { transform: translateX(-50%) scale(1.05); transform-origin: bottom center; }
+/* A celebration clip, when there is one, takes the right side of the card in place of the
+   photo and fades into the card on its left edge so the text stays readable. */
+.form-stat-clip {
+  position: absolute; top: 0; right: 0; bottom: 0; width: 62%; height: 100%; z-index: 0;
+  object-fit: cover; object-position: center 25%;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 45%), linear-gradient(180deg, rgba(0, 0, 0, .3), #000 40%);
+  -webkit-mask-composite: source-in;
+  mask-image: linear-gradient(90deg, transparent, #000 45%), linear-gradient(180deg, rgba(0, 0, 0, .3), #000 40%);
+  mask-composite: intersect;
+  pointer-events: none;
+}
+.form-stat.has-clip > :not(video) { text-shadow: 0 1px 10px rgba(0, 0, 0, .85); }
+.form-stat.has-clip .face-xl { display: none; }
+.form-stat.has-clip::before { display: none; }
 .crest.crest-xs { width: 26px; height: 26px; flex: none; }
 .crest.crest-xs .crest-badge { width: 20px; height: 20px; }
 .crest.crest-xs .mascot { width: 40px; height: 40px; margin: -20px 0 0 -20px; }

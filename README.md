@@ -150,3 +150,10 @@ Team figures are built from players, since FPL has no team-level xG: a team's go
 - It doesn't value saving a free transfer for later weeks.
 
 This project is not affiliated with or endorsed by the Premier League or Fantasy Premier League.
+
+## Celebration clips
+
+The home page's "Most in-form" cards play a player's celebration clip when there is one,
+and show his photo otherwise. To add a clip, put a short MP4 in `public/celebrations/`
+named after the player's FPL photo `code` (in `/api/form`), e.g. `517052.mp4`, and list it
+in `public/celebrations/clips.json`: `{"517052": "517052.mp4"}`.

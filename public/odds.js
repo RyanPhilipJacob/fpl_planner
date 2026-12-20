@@ -388,9 +388,25 @@ $("#odds-table").addEventListener("click", (e) => {
 
 // ---------- Home page: the most in-form player in each position over the last 6 GWs ----------
 
+// Celebration clips live in public/celebrations, named by the player's FPL photo code and
+// listed in clips.json. A player without one keeps his face photo.
+async function loadClips() {
+  try {
+    const r = await fetch("/celebrations/clips.json", { cache: "no-cache" });
+    return r.ok ? await r.json() : {};
+  } catch { return {}; }
+}
+
+function clipFailed(video) {
+  const card = video.closest(".form-stat");
+  card.classList.remove("has-clip");
+  video.remove();
+}
+
 async function loadFormStats() {
-  let d;
-  try { d = await api("/api/form"); } catch { return; }  // the cards keep their placeholders
+  let d, clips;
+  try { [d, clips] = await Promise.all([api("/api/form"), loadClips()]); } catch { return; }  // placeholders stay
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const range = `GW${d.gws[0]}–GW${d.gws.at(-1)}`;
   for (const card of $$(".form-stat")) {
     const p = d.positions[card.dataset.pos]?.[0];
@@ -401,7 +417,11 @@ async function loadFormStats() {
       <strong class="form-stat-name">${esc(p.name)}</strong>
       <span class="form-stat-team">${crest(team, "crest-xs")}${esc(p.team_name)}</span>
       <span class="form-stat-pts"><b data-pts>0</b> pts</span>
-      ${face(p, "face-xl")}`;
+      ${face(p, "face-xl")}
+      ${clips[p.code] ? `<video class="form-stat-clip" src="/celebrations/${encodeURIComponent(clips[p.code])}"
+          muted loop playsinline ${still ? 'preload="metadata"' : "autoplay"} aria-hidden="true"
+          onerror="clipFailed(this)"></video>` : ""}`;
+    card.classList.toggle("has-clip", !!clips[p.code]);
     countUp(card.querySelector("[data-pts]"), p.total);
   }
 }
