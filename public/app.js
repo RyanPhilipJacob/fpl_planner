@@ -525,12 +525,6 @@ function renderHero() {
   const byXp = [...live].sort((a, b) => b.xp - a.xp);
   const top = byXp[0];
   const best = live.reduce((m, x) => (!m || x.xp / x.price > m.xp / m.price ? x : m), null);
-  const set = (k, v, dp) => { const el = $(`[data-stat="${k}"]`); if (el) countUp(el, v, dp); };
-  set("players", live.length, 0);
-  set("gws", d.horizon, 0);
-  if (top) { set("topxp", top.xp, 1); $("#hero-top-name").textContent = top.name; }
-  if (best) { set("value", best.xp / best.price, 2); $("#hero-value-name").textContent = `${best.name} · xP per £1m`; }
-  $("#hero-gw-range").textContent = `GW${d.gw}–GW${d.gw + d.horizon - 1}`;
   $("#hero-eyebrow").innerHTML = `<i></i>Projections live for GW${d.gw}–GW${d.gw + d.horizon - 1}`;
   heroCounted = true;
   const maxXp = top ? top.xp : 1;

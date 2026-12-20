@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/style.css?v=12">
+  <link rel="stylesheet" href="/style.css?v=14">
 </head>
 <body>
   <div class="bg" aria-hidden="true">
@@ -56,10 +56,10 @@
       </div>
     </div>
     <div class="stats" id="hero-stats">
-      <div class="stat"><span>Players</span><b data-stat="players">–</b><small>with projections</small></div>
-      <div class="stat"><span>Gameweeks</span><b data-stat="gws">–</b><small id="hero-gw-range">planning window</small></div>
-      <div class="stat"><span>Top xP</span><b data-stat="topxp">–</b><small id="hero-top-name">best projected</small></div>
-      <div class="stat"><span>Best value</span><b data-stat="value">–</b><small id="hero-value-name">xP per £1m</small></div>
+      <div class="stat form-stat play-host" data-pos="GKP"><span>Most in-form GK</span><b>–</b><small>last 6 gameweeks</small></div>
+      <div class="stat form-stat play-host" data-pos="DEF"><span>Most in-form DEF</span><b>–</b><small>last 6 gameweeks</small></div>
+      <div class="stat form-stat play-host" data-pos="MID"><span>Most in-form MID</span><b>–</b><small>last 6 gameweeks</small></div>
+      <div class="stat form-stat play-host" data-pos="FWD"><span>Most in-form FWD</span><b>–</b><small>last 6 gameweeks</small></div>
     </div>
   </section>
 
@@ -159,28 +159,14 @@
 
   <div id="odds-view" class="odds-view" hidden>
     <section class="odds-hero">
-      <div class="odds-hero-copy">
-        <span class="eyebrow" id="odds-eyebrow"><i></i>Bookmaker odds</span>
-        <h1>Clean sheets &amp; goals.<br><span class="grad shine">Next 5 gameweeks.</span></h1>
-        <p class="hero-lede">Every team's chance of a clean sheet and how many goals it's expected to score, match by match, from the bookmakers.</p>
-        <div class="odds-note" id="odds-note">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 11v6M12 7.5v.5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
-          <p><span id="odds-updated">Checking when the odds were last updated…</span>
-            Bookmaker odds change all the time, so they may have moved since. For information only, not betting advice.</p>
-        </div>
+      <span class="eyebrow" id="odds-eyebrow"><i></i>Bookmaker odds</span>
+      <h1>Clean sheets &amp; goals.<br><span class="grad shine">Next 5 gameweeks.</span></h1>
+      <p class="hero-lede">Every team's chance of a clean sheet and how many goals it's expected to score, match by match, from the bookmakers.</p>
+      <div class="odds-note" id="odds-note">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 11v6M12 7.5v.5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+        <p><span id="odds-updated">Checking when the odds were last updated…</span>
+          Bookmaker odds change all the time, so they may have moved since. For information only, not betting advice.</p>
       </div>
-      <aside class="card form-card" id="form-card">
-        <div class="form-head">
-          <div>
-            <span class="kicker" id="form-kicker">Last 6 gameweeks</span>
-            <h3>In form</h3>
-          </div>
-          <div class="seg form-tabs" id="form-tabs" role="tablist">
-            <button type="button" data-pos="GKP">GK</button><button type="button" data-pos="DEF">DEF</button><button type="button" data-pos="MID">MID</button><button type="button" data-pos="FWD">FWD</button>
-          </div>
-        </div>
-        <ol class="form-list" id="form-list"><li class="form-empty">Loading…</li></ol>
-      </aside>
     </section>
 
     <section class="leaders">
@@ -219,7 +205,7 @@
     <span>Data from the official FPL API · Clean sheet and goal odds from Solio FPL</span>
   </footer>
 
-  <script src="/app.js?v=10"></script>
-  <script src="/odds.js?v=12"></script>
+  <script src="/app.js?v=14"></script>
+  <script src="/odds.js?v=14"></script>
 </body>
 </html>

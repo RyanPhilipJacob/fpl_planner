@@ -354,46 +354,6 @@ function oddsCell(fs, m) {
   return `<td class="gw${t > 0.6 ? " hot" : ""}" style="--t:${t.toFixed(3)}" title="${esc(title)}"><b>${m.cell(v, fs.length)}</b><span>${opp}</span></td>`;
 }
 
-// ---------- In form: most FPL points over the last 6 gameweeks, by position ----------
-
-const fm = { data: null, pos: store.get("formPos", "MID") };
-
-async function loadForm() {
-  try {
-    fm.data = await api("/api/form");
-    renderForm();
-  } catch (err) {
-    $("#form-list").innerHTML = `<li class="form-empty">${esc(err.message)}</li>`;
-  }
-}
-
-function renderForm() {
-  const d = fm.data;
-  if (!d) return;
-  $$("#form-tabs button").forEach((b) => b.classList.toggle("active", b.dataset.pos === fm.pos));
-  $("#form-kicker").textContent = `Points, GW${d.gws[0]}–GW${d.gws.at(-1)}`;
-  const rows = d.positions[fm.pos] || [];
-  const top = Math.max(1, ...rows.flatMap((p) => p.points));
-  $("#form-list").innerHTML = rows.map((p, i) => `
-    <li class="form-row">
-      <span class="form-rank">${i + 1}</span>
-      ${face(p, "face-sm")}
-      <span class="form-name"><b>${esc(p.name)}</b><small>${esc(p.team)} · ${money(p.price)}</small></span>
-      <span class="form-bars" title="${d.gws.map((g, j) => `GW${g}: ${p.points[j]} pts`).join("\n")}">
-        ${p.points.map((x) => `<i style="--h:${Math.max(0.06, Math.max(0, x) / top).toFixed(3)}"${x >= 10 ? ' class="haul"' : ""}></i>`).join("")}
-      </span>
-      <span class="form-total"><b>${p.total}</b><small>pts</small></span>
-    </li>`).join("") || `<li class="form-empty">No players.</li>`;
-}
-
-$("#form-tabs").addEventListener("click", (e) => {
-  const b = e.target.closest("[data-pos]");
-  if (!b) return;
-  fm.pos = b.dataset.pos;
-  store.set("formPos", fm.pos);
-  renderForm();
-});
-
 function renderLeaders(rows) {
   const list = (field, fmt, unit) => {
     const top = rows.filter((r) => r[field] != null).sort((a, b) => b[field] - a[field]).slice(0, 5);
@@ -426,6 +386,27 @@ $("#odds-table").addEventListener("click", (e) => {
   renderOdds();
 });
 
+// ---------- Home page: the most in-form player in each position over the last 6 GWs ----------
+
+async function loadFormStats() {
+  let d;
+  try { d = await api("/api/form"); } catch { return; }  // the cards keep their placeholders
+  const range = `GW${d.gws[0]}–GW${d.gws.at(-1)}`;
+  for (const card of $$(".form-stat")) {
+    const p = d.positions[card.dataset.pos]?.[0];
+    if (!p) continue;
+    const team = { short: p.team, name: p.team_name, code: p.team_code };
+    card.innerHTML = `
+      <span>Most in-form ${card.dataset.pos === "GKP" ? "GK" : card.dataset.pos} · ${range}</span>
+      <strong class="form-stat-name">${esc(p.name)}</strong>
+      <span class="form-stat-team">${crest(team, "crest-xs")}${esc(p.team_name)}</span>
+      <span class="form-stat-pts"><b data-pts>0</b> pts</span>
+      ${face(p, "face-xl")}`;
+    countUp(card.querySelector("[data-pts]"), p.total);
+  }
+}
+loadFormStats();
+
 // Tap a team on a touch screen to play its badge animation once (hover does it with a mouse).
 const MORPH_MS = 2800;   // keep in step with the badge-out / mascot-in animations in style.css
 document.addEventListener("click", (e) => {
@@ -443,7 +424,6 @@ function setView(view) {
   $("#odds-view").hidden = view !== "odds";
   $$(".tabs [data-view]").forEach((a) => a.classList.toggle("active", a.dataset.view === view));
   if (view === "odds" && !od.data) loadOdds();
-  if (view === "odds" && !fm.data) loadForm();
   scrollTo({ top: 0 });
 }
 const viewFromHash = () => setView(location.hash === "#odds" ? "odds" : "players");

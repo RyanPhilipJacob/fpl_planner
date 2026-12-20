@@ -249,16 +249,20 @@ def form(response: Response):
         return _form_cache[1]
     try:
         data = player_data(HORIZON)
-        gws, pts = fpl_data.recent_points(fpl_data.fetch_bootstrap())
+        bootstrap = fpl_data.fetch_bootstrap()
+        gws, pts = fpl_data.recent_points(bootstrap)
     except requests.RequestException as e:
         raise HTTPException(502, f"Couldn't load data from the FPL API: {e}")
     p = data.players.set_index("id")
+    clubs = {t["short_name"]: t for t in bootstrap["teams"]}
     pts = pts[pts.index.isin(p.index)]
     total = pts.sum(axis=1)
     out = {}
     for pos in ("GKP", "DEF", "MID", "FWD"):
         ids = total[p.loc[total.index, "position"] == pos].sort_values(ascending=False).head(5).index
         out[pos] = [{"id": int(i), "name": p.at[i, "web_name"], "team": p.at[i, "team_name"],
+                     "team_name": clubs[p.at[i, "team_name"]]["name"],
+                     "team_code": int(clubs[p.at[i, "team_name"]]["code"]),
                      "pos": pos, "code": int(p.at[i, "code"]),
                      "price": round(float(p.at[i, "price"]), 1),
                      "points": [int(x) for x in pts.loc[i]], "total": int(total[i])} for i in ids]
