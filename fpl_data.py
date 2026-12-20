@@ -51,6 +51,18 @@ def _get(endpoint: str, cache_name: str, refresh: bool = False,
     return data
 
 
+def _live(gw: int, checked: bool, refresh: bool = False) -> dict:
+    """Points and stats for every player in one gameweek.
+
+    Once FPL has checked a gameweek (bonus added, corrections done) it can't change, so it
+    is cached for good, under its own name: a copy saved while the gameweek was still being
+    played lives in live_{gw}.json and is never mistaken for the final numbers.
+    """
+    if checked:
+        return _get(f"event/{gw}/live/", f"live_{gw}_final.json", refresh, ttl=None)
+    return _get(f"event/{gw}/live/", f"live_{gw}.json", refresh)
+
+
 def fetch_bootstrap(refresh: bool = False) -> dict:
     return _get("bootstrap-static/", "bootstrap.json", refresh)
 
@@ -72,8 +84,7 @@ def fetch_match_history(bootstrap: dict, fixtures: list[dict], refresh: bool = F
     gws = sorted({f["event"] for f in fixtures if f["id"] in finished and f["event"]})
     rows = []
     for gw in gws:
-        live = _get(f"event/{gw}/live/", f"live_{gw}.json", refresh,
-                    ttl=None if gw in checked else CACHE_TTL_SECONDS)
+        live = _live(gw, gw in checked, refresh)
         for el in live["elements"]:
             for ex in el["explain"]:
                 if ex["fixture"] in finished:
@@ -92,8 +103,7 @@ def recent_points(bootstrap: dict, n: int = 6, refresh: bool = False) -> tuple[l
     gws = sorted(ev["id"] for ev in bootstrap["events"] if ev["finished"])[-n:]
     cols = {}
     for gw in gws:
-        live = _get(f"event/{gw}/live/", f"live_{gw}.json", refresh,
-                    ttl=None if gw in checked else CACHE_TTL_SECONDS)
+        live = _live(gw, gw in checked, refresh)
         cols[gw] = {el["id"]: el["stats"]["total_points"] for el in live["elements"]}
     return gws, pd.DataFrame(cols).fillna(0).astype(int)
 
