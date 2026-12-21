@@ -123,6 +123,7 @@ function applyOverrides(player) {
   });
   player.xp = player.gw_xp.reduce((a, b) => a + b, 0);
   player.xp_gw = player.xp / db.data.horizon;
+  player.xppm = player.price > 0 ? player.xp / player.price : 0;  // expected points per £1m
 }
 
 function applyAllOverrides() {
@@ -501,7 +502,7 @@ function filteredPlayers() {
 const BASE_COLS = [
   ["name", "Player"], ["price", "Price", true], ["form", "Form", true],
   ["ppg", "PPG", true], ["selected", "Sel %", true], ["xp", "Total xP", true],
-  ["xp_gw", "xP/GW", true],
+  ["xp_gw", "xP/GW", true], ["xppm", "xPPM", true],
 ];
 
 // ---------- Hero: headline stats and top projected players ----------
@@ -585,6 +586,7 @@ function renderPlayers() {
         <td class="num">${f1(x.selected)}%</td>
         <td class="num"><b>${f1(x.xp)}</b></td>
         <td class="num">${f1(x.xp_gw)}</td>
+        <td class="num" title="Expected points per £1m over GW${d.gw}–GW${d.gw + d.horizon - 1}">${x.xppm.toFixed(2)}</td>
         ${d.gws.map((g, i) => gwCell(x.gw_xp[i], fixturesIn(x, g), x.id, g)).join("")}
       </tr>`).join("")
       : `<tr><td colspan="${cols.length}" class="muted" style="text-align:center;padding:30px">No players match these filters.</td></tr>`}
