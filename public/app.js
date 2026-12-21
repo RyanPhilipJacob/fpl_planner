@@ -465,7 +465,7 @@ async function loadPlayers() {
     const sel = $("#db-team"), cur = sel.value;
     sel.innerHTML = `<option value="">All teams</option>` + teams.map((t) => `<option>${esc(t)}</option>`).join("");
     sel.value = cur;
-    const maxPrice = Math.ceil(Math.max(...data.players.map((x) => x.price)) * 2) / 2;
+    const maxPrice = Math.ceil(Math.max(...data.players.map((x) => x.price)) * 10) / 10;
     const atMax = Number(dbPrice.value) >= Number(dbPrice.max);
     dbPrice.max = maxPrice;
     if (atMax || Number(dbPrice.value) > maxPrice) dbPrice.value = maxPrice;
