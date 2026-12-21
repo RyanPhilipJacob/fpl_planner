@@ -609,7 +609,16 @@ $$("#db-pos button").forEach((b) => b.addEventListener("click", () => {
 let searchTimer;
 $("#db-search").addEventListener("input", () => { clearTimeout(searchTimer); searchTimer = setTimeout(renderPlayers, 120); });
 ["#db-team", "#db-hide"].forEach((s) => $(s).addEventListener("change", renderPlayers));
-dbPrice.addEventListener("input", renderPlayers);
+// Rebuilding the table takes tens of milliseconds, too slow to do on every £0.1m step of a
+// drag. The price label follows the thumb at once; the table catches up when the drag
+// pauses, and straight away when it's released.
+let priceTimer;
+dbPrice.addEventListener("input", () => {
+  dbPriceOut.textContent = money(dbPrice.value);
+  clearTimeout(priceTimer);
+  priceTimer = setTimeout(renderPlayers, 140);
+});
+dbPrice.addEventListener("change", () => { clearTimeout(priceTimer); renderPlayers(); });
 
 // ---------- My team ---------------------------------------------------------------------
 
