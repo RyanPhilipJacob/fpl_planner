@@ -562,6 +562,7 @@ function renderPlayers() {
   if (!db.data) return;
   renderHero();
   dbPriceOut.textContent = money(dbPrice.value);
+  renderTransfers();   // follows any xP edits
   const rows = filteredPlayers();
   const d = db.data;
   const odds = d.odds[0] === d.odds[1] && d.odds[1] ? ` · bookmaker odds for all ${d.odds[1]} matches` : "";
@@ -620,6 +621,110 @@ dbPrice.addEventListener("input", () => {
 });
 dbPrice.addEventListener("change", () => { clearTimeout(priceTimer); renderPlayers(); });
 
+// ---------- Transfers: each owned player vs the best replacement he can fund ----------------
+// Replacements are same position, not already owned, cost no more than his selling price plus
+// the bank, and keep the squad to 3 players per club. "Worth it" is xP alone: any gain is worth
+// a free transfer, and a gain of 4+ pays for a -4 hit.
+
+const HIT = 4;
+const signed = (v) => (Math.abs(v) < 0.05 ? "0.0" : (v > 0 ? "+" : "") + f1(v));  // never "-0.0"
+
+async function loadTransfers(id) {
+  const card = $("#transfers-card");
+  card.hidden = false;
+  $("#tr-status").textContent = "Working out your selling prices…";
+  $("#tr-chart").innerHTML = "";
+  try {
+    db.money = await api(`/api/team/${id}/money`);
+    renderTransfers();
+  } catch (err) {
+    db.money = null;
+    $("#tr-status").textContent = `Couldn't load your bank and selling prices: ${err.message}`;
+  }
+}
+
+function bestReplacements(p, cash, clubCount) {
+  const budget = (cash.selling[p.id] ?? p.price) + cash.bank;
+  return db.data.players
+    .filter((c) => c.pos === p.pos && !db.mine.has(c.id) && c.price <= budget + 1e-9 && c.xp > 0 &&
+      (clubCount[c.team] ?? 0) - (c.team === p.team ? 1 : 0) < 3)
+    .sort((a, b) => b.xp - a.xp)
+    .slice(0, 3);
+}
+
+function renderTransfers() {
+  const cash = db.money;
+  if (!cash || !db.data || !db.mine.size) return;
+  const d = db.data;
+  const mine = d.players.filter((x) => db.mine.has(x.id));
+  const clubCount = {};
+  mine.forEach((x) => { clubCount[x.team] = (clubCount[x.team] ?? 0) + 1; });
+
+  const rows = mine.map((p) => {
+    const alts = bestReplacements(p, cash, clubCount);
+    const best = alts[0];
+    return { p, alts, best, gain: best ? best.xp - p.xp : 0 };
+  }).sort((a, b) => b.gain - a.gain);
+
+  // Scale to the second-biggest swing so one outlier (a benched keeper, say) doesn't squash
+  // every other bar; anything beyond runs to the edge with an arrow.
+  const swings = rows.map((r) => Math.abs(r.gain)).sort((a, b) => b - a);
+  const span = Math.max(HIT + 2, (swings[1] ?? swings[0] ?? 0) * 1.15);
+  const clamp = (v) => Math.max(-span, Math.min(span, v));
+  const pct = (v) => (50 + 50 * clamp(v) / span).toFixed(2);   // zero sits in the middle
+  const ft = cash.free_transfers;
+  $("#tr-status").innerHTML = `<b>${ft}</b> free transfer${ft === 1 ? "" : "s"} · <b>${money(cash.bank)}</b> in the bank · GW${d.gw}–GW${d.gw + d.horizon - 1}`;
+  const verdict = (g) => g >= HIT ? ["hit", `Worth a −${HIT}`] : g > 0.5 ? ["free", "Use a free transfer"] : ["keep", "Keep"];
+
+  $("#tr-chart").innerHTML = `
+    <div class="tr-row tr-head" role="row">
+      <span role="columnheader">Your player</span><span role="columnheader">Best replacement</span>
+      <span role="columnheader" class="tr-axis-head">xP gained over ${d.horizon} GWs</span><span role="columnheader">Verdict</span>
+    </div>` + rows.map((r, i) => {
+    const [cls, label] = verdict(r.gain);
+    const lo = Math.min(0, r.gain), hi = Math.max(0, r.gain);
+    return `
+    <div class="tr-row tr-${cls}${Math.abs(r.gain) > span ? (r.gain > 0 ? " tr-over" : " tr-under") : ""}" role="row" data-i="${i}">
+      <span class="tr-out" role="cell">${face(r.p, "face-sm")}<span><b>${esc(r.p.name)}</b>
+        <small><span class="pos pos-${r.p.pos}">${POS_LABEL[r.p.pos]}</span> ${esc(r.p.team)} · ${f1(r.p.xp)} xP · <span title="What you'd get for selling him">${money(cash.selling[r.p.id] ?? r.p.price)}</span></small></span></span>
+      <span class="tr-in" role="cell">${r.best ? `${face(r.best, "face-sm")}<span><b>${esc(r.best.name)}</b>
+        <small>${esc(r.best.team)} · ${f1(r.best.xp)} xP · ${money(r.best.price)}</small></span>` : `<small class="muted">No one better you can afford</small>`}</span>
+      <span class="tr-bar" role="cell">
+        <span class="tr-track"><i class="tr-zero"></i><i class="tr-hitline" style="left:${pct(HIT)}%"></i>
+          <i class="tr-fill" style="left:${pct(lo)}%;width:${(pct(hi) - pct(lo)).toFixed(2)}%"></i></span>
+        <b class="tr-gain">${signed(r.gain)}</b>
+      </span>
+      <span class="tr-verdict" role="cell"><span class="tr-tag">${label}</span></span>
+    </div>`;
+  }).join("");
+  trRows = rows;
+}
+
+// Hover a row: the next 5 gameweeks side by side, and the runners-up.
+let trRows = [];
+const trTip = $("#tr-tip");
+document.body.append(trTip);   // the card's backdrop-filter would otherwise pin "fixed" to the card
+$("#tr-chart").addEventListener("pointermove", (e) => {
+  const row = e.target.closest(".tr-row[data-i]");
+  if (!row) { trTip.hidden = true; return; }
+  const r = trRows[Number(row.dataset.i)];
+  if (!r?.best) { trTip.hidden = true; return; }
+  const d = db.data;
+  trTip.innerHTML = `
+    <div class="tip-head"><b>${esc(r.p.name)} → ${esc(r.best.name)}</b></div>
+    <table class="tr-tip-table"><tr><th></th>${d.gws.map((g) => `<th>GW${g}</th>`).join("")}<th>Total</th></tr>
+      <tr><td>${esc(r.p.name)}</td>${r.p.gw_xp.map((v) => `<td>${f1(v)}</td>`).join("")}<td>${f1(r.p.xp)}</td></tr>
+      <tr><td>${esc(r.best.name)}</td>${r.best.gw_xp.map((v) => `<td>${f1(v)}</td>`).join("")}<td>${f1(r.best.xp)}</td></tr>
+      <tr class="tr-tip-diff"><td>Difference</td>${r.best.gw_xp.map((v, i) => `<td>${signed(v - r.p.gw_xp[i])}</td>`).join("")}<td>${signed(r.gain)}</td></tr>
+    </table>
+    ${r.alts.length > 1 ? `<p class="tr-tip-alts">Also: ${r.alts.slice(1).map((a) => `${esc(a.name)} (${money(a.price)}, ${signed(a.xp - r.p.xp)})`).join(", ")}</p>` : ""}`;
+  trTip.hidden = false;
+  const pad = 14, w = trTip.offsetWidth, h = trTip.offsetHeight;
+  trTip.style.left = `${Math.min(e.clientX + pad, innerWidth - w - 8)}px`;
+  trTip.style.top = `${e.clientY + pad + h > innerHeight ? e.clientY - h - pad : e.clientY + pad}px`;
+});
+$("#tr-chart").addEventListener("pointerleave", () => { trTip.hidden = true; });
+
 // ---------- My team ---------------------------------------------------------------------
 
 const myTeamInput = $("#myteam-id");
@@ -644,6 +749,7 @@ async function loadMyTeam(id) {
     $("#myteam-only-wrap").hidden = false;
     $("#myteam-clear").hidden = false;
     renderPlayers();
+    loadTransfers(id);
   } catch (err) {
     setMyStatus(err.message, "err");
   } finally {
@@ -669,6 +775,8 @@ $("#ovr-reset").addEventListener("click", () => {
 });
 $("#myteam-clear").addEventListener("click", () => {
   db.mine = new Set();
+  db.money = null;
+  $("#transfers-card").hidden = true;
   $("#budget-exclude-wrap").hidden = true;
   renderBudgetResults();
   store.set("myteam-id", null);

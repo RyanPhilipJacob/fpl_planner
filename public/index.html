@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/style.css?v=18">
+  <link rel="stylesheet" href="/style.css?v=20">
 </head>
 <body>
   <div class="bg" aria-hidden="true">
@@ -100,6 +100,22 @@
       <div class="table-wrap" id="budget-results-wrap" hidden>
         <table class="table" id="budget-results"></table>
       </div>
+    </section>
+
+    <section class="card" id="transfers-card" hidden>
+      <div class="card-head">
+        <div>
+          <span class="kicker">Your squad</span>
+          <h2>Who to transfer out</h2>
+          <p class="muted" id="tr-lede">Each of your players against the best replacement you can afford, by xP gained over the next 5 gameweeks.</p>
+        </div>
+        <div class="tr-key" aria-hidden="true">
+          <span><i class="tr-key-hit"></i>+4 xP pays for a hit</span>
+        </div>
+      </div>
+      <p class="tr-status" id="tr-status"></p>
+      <div class="tr-chart" id="tr-chart" role="table" aria-label="Best replacement for each of your players"></div>
+      <div class="tip tr-tip" id="tr-tip" hidden></div>
     </section>
 
     <section class="card" id="db-card">
@@ -205,7 +221,7 @@
     <span>Data from the official FPL API · Clean sheet and goal odds from Solio FPL</span>
   </footer>
 
-  <script src="/app.js?v=17"></script>
+  <script src="/app.js?v=21"></script>
   <script src="/odds.js?v=15"></script>
 </body>
 </html>

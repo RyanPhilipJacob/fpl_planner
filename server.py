@@ -168,6 +168,30 @@ def team(team_id: int, response: Response):
     return {"team_id": team_id, "name": name, "gw": gw, "players": squad}
 
 
+@app.get("/api/team/{team_id}/money")
+def team_money(team_id: int, response: Response):
+    """What a manager can spend: bank, free transfers and the selling price of each of
+    his 15 players (FPL keeps half of any price rise), all in £m."""
+    if team_id <= 0:
+        raise HTTPException(400, "Enter your team ID as a number, e.g. 123456.")
+    try:
+        bootstrap = fpl_data.fetch_bootstrap()
+        now_cost = {e["id"]: e["now_cost"] for e in bootstrap["elements"]}
+        entry = fpl_entry.load_entry(team_id, now_cost)
+    except requests.HTTPError as e:
+        code = e.response.status_code if e.response is not None else None
+        if code == 404:
+            raise HTTPException(404, f"No FPL team found with ID {team_id}.")
+        raise HTTPException(502, f"FPL API error: {e}")
+    except requests.RequestException as e:
+        raise HTTPException(502, f"Couldn't reach the FPL API: {e}")
+    except RuntimeError as e:
+        raise HTTPException(400, str(e))
+    response.headers["Cache-Control"] = "public, s-maxage=300, stale-while-revalidate=900"
+    return {"team_id": team_id, "bank": entry.bank / 10, "free_transfers": entry.free_transfers,
+            "selling": {str(pid): price / 10 for pid, price in entry.selling_price.items()}}
+
+
 # ---- When the odds were last updated --------------------------------------------------
 # The time of the last commit that changed odds.csv: from local git when running from a
 # checkout, otherwise from GitHub's API (Vercel deployments have no .git). None if neither

@@ -51,7 +51,7 @@ To deploy, import the GitHub repo at [vercel.com/new](https://vercel.com/new) an
 
 The **Team odds** tab (or `/#odds`) shows every team's clean-sheet chance and expected goals for each of the next 5 gameweeks, from the bookmaker odds in `odds.csv`, as a heatmap you can sort by gameweek or by the 5-gameweek total, plus the top 5 defences and attacks. Each club has its official badge and a little mascot of our own that animates when you hover (or tap) the team: Arsenal's cannon fires, the Liver bird flaps, City's ship sets sail and so on.
 
-The API has three endpoints: `GET /api/players` returns every player's projection for the next 5 gameweeks, `GET /api/team/123456` returns the player ids in that manager's latest squad, and `GET /api/teams` returns each team's matches and odds over the next 5 gameweeks.
+The main API endpoints: `GET /api/players` returns every player's projection for the next 5 gameweeks; `GET /api/team/123456` returns the player ids in that manager's latest squad, and `GET /api/team/123456/money` their bank, free transfers and selling prices (used by the "Who to transfer out" chart); `GET /api/teams` returns each team's matches and odds over the next 5 gameweeks; `GET /api/form` returns the most in-form players by position over the last 6 gameweeks.
 
 The transfer planner is still available in the command-line version and the Streamlit app.
 
