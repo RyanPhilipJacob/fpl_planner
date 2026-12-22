@@ -324,12 +324,11 @@ def fixture_terms(fixtures: pd.DataFrame, strengths: pd.DataFrame,
       lam     expected goals conceded: the opponent's bookmaker expected goals;
               else own xG conceded per 90 x opponent's attack ratio x reversed tweak
       p_cs    P(clean sheet): bookmaker probability; else exp(-lam) (Poisson)
-      gc_pen  expected goals-conceded deduction, E[floor(goals / 2)] (Poisson)
       saves   saves an average keeper would make: lam x `save_rate` of the opponent (saves
               per expected goal against it)
     """
     if fixtures.empty:
-        return pd.DataFrame(columns=["team", "n", "A", "lam", "p_cs", "gc_pen", "saves"],
+        return pd.DataFrame(columns=["team", "n", "A", "lam", "p_cs", "saves"],
                             dtype=float)
     fx = fixture_odds(fixtures, odds)
     att_venue = fx["home"].map({True: HOME_ADJ, False: AWAY_ADJ})
@@ -344,7 +343,6 @@ def fixture_terms(fixtures: pd.DataFrame, strengths: pd.DataFrame,
             fx["opp"].map(strengths["weakness"]).fillna(1.0) * att_venue),
         "lam": lam,
         "p_cs": fx["cs"].fillna(np.exp(-lam)),
-        "gc_pen": expected_full_sets(lam, 2),
         "saves": lam * fx["opp"].map(save_rate).fillna(save_rate.mean()),
     })
 
@@ -375,6 +373,9 @@ def project_points(players: pd.DataFrame, fixtures: pd.DataFrame, gws_played: in
     A          = opponent's xG conceded per 90 / league average, x1.05 home, x0.95 away
     E(GC)      = own xG conceded per 90 x opponent's attack ratio (x0.95 home, x1.05 away)
     P(CS)      = exp(-E(GC))
+    conceded   = GK and DEF lose 1 per 2 goals let in while on the pitch, however long they
+                 play: P(plays) x E[floor(G / 2)], G Poisson with mean
+                 E(GC) x (minutes per appearance / 90)
     DC         = 2 * P(plays) * P(defensive actions in a match >= threshold), Poisson
     saves      = Poisson; if he plays, its mean is
                  E(GC) x league saves per expected goal x opponent x keeper x (minutes / 90)
@@ -492,7 +493,6 @@ def project_points(players: pd.DataFrame, fixtures: pd.DataFrame, gws_played: in
     df["attack_factor"] = team("A")      # sum of A
     df["exp_conceded"] = team("lam")     # sum of E(GC)
     df["cs_chance"] = team("p_cs")       # sum of P(CS)
-    df["gc_penalty"] = team("gc_pen")    # sum of expected -1-per-2-conceded deductions
 
     # Per-match details for display (summed over fixtures when there are several). GKs
     # have no attacking term in the formula, so their xG and xA are 0.
@@ -509,8 +509,12 @@ def project_points(players: pd.DataFrame, fixtures: pd.DataFrame, gws_played: in
     df["s90"] = (team("saves") * skill).fillna(0.0)
     df["dc_threshold"] = threshold
 
-    defence = p60 * (pos.map(CS_PTS) * df["cs_chance"]
-                     - df["gc_penalty"].where(pos.isin(["GKP", "DEF"]), 0.0))
+    # Goals conceded count against him for as long as he's on the pitch, with no 60-minute
+    # rule. Worked out match by match: only full sets of 2 cost a point.
+    backs = df.loc[pos.isin(["GKP", "DEF"]), ["id", "team", "app_minutes"]].merge(matches, on="team")
+    lost = expected_full_sets(backs["lam"] * backs["app_minutes"] / 90, 2)
+    conceded = p_play * df["id"].map(lost.groupby(backs["id"]).sum()).fillna(0.0)
+    defence = p60 * pos.map(CS_PTS) * df["cs_chance"] - conceded
     # Save points are worked out match by match: they don't scale with the number of saves.
     each = gk[["id", "team"]].assign(share=skill * df["app_minutes"] / 90).merge(matches, on="team")
     save_pts = expected_full_sets(each["share"] * each["saves"], 3)

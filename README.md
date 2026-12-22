@@ -74,8 +74,8 @@ API responses are cached for an hour, so re-running or changing settings doesn't
 Each player's **xP** is their projected total over the planning window (default: the next 5 gameweeks). The app and tables show it as an average per gameweek (**xP/GW**). It's worked out per fixture and summed, so a double gameweek counts twice and a blank counts zero:
 
 ```
-GK  = appearance + P(60+) × [4 × P(CS) − E(⌊GC / 2⌋)] + E(⌊saves / 3⌋) + bonus
-DEF = appearance + P(60+) × [4 × P(CS) − E(⌊GC / 2⌋)] + (m/90) × A × (6 × xG/90 + 3 × xA/90) + DC + bonus
+GK  = appearance + P(60+) × 4 × P(CS) − conceded + E(⌊saves / 3⌋) + bonus
+DEF = appearance + P(60+) × 4 × P(CS) − conceded + (m/90) × A × (6 × xG/90 + 3 × xA/90) + DC + bonus
 MID = appearance + (m/90) × A × (5 × xG/90 + 3 × xA/90) + P(60+) × P(CS) × 1 + DC + bonus
 FWD = appearance + (m/90) × A × (4 × xG/90 + 3 × xA/90) + DC + bonus
 ```
@@ -89,7 +89,7 @@ FWD = appearance + (m/90) × A × (4 × xG/90 + 3 × xA/90) + DC + bonus
 - **A (attacking fixture multiplier)**: the opponent's xG conceded per 90 ÷ the league average, ×1.05 at home and ×0.95 away. Above 1 is a soft opponent.
 - **E(GC) (expected goals conceded)**: the team's own xG conceded per 90 × the opponent's attack (its xG per 90 ÷ the league average), ×0.95 at home and ×1.05 away.
 - **P(CS) (clean sheet)**: e^−E(GC), treating goals conceded as a Poisson count.
-- **E(⌊GC / 2⌋)**: the expected goals-conceded deduction. FPL takes 1 point per 2 goals conceded, so 1 goal costs nothing and 3 cost the same as 2. With goals conceded as a Poisson count this is about half of 0.5 × E(GC): 0.28 points at 1 expected goal, 0.76 at 2.
+- **conceded**: the expected goals-conceded deduction, P(plays) × E(⌊G / 2⌋), where G is the goals let in while he is on the pitch (average E(GC) × his minutes per appearance / 90). Unlike clean sheets it has no 60-minute rule. FPL takes 1 point per 2 goals conceded, so 1 goal costs nothing and 3 cost the same as 2. With goals conceded as a Poisson count, a full match costs 0.28 points at 1 expected goal and 0.76 at 2.
 - **DC (defensive contribution)**: 2 × P(plays) × P(reaching the threshold in a match): 10 clearances, blocks, interceptions and tackles for defenders, 12 including recoveries for midfielders and forwards (rare for forwards, but it counts). The match count is treated as Poisson, with its average taken from his defensive contributions per 90 over a typical start.
 - **E(⌊saves / 3⌋)**: the expected save points. FPL gives 1 point per 3 saves, so 5 saves score the same as 3. The number of saves is treated as Poisson, with an average of:
 

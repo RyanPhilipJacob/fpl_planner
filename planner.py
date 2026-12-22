@@ -85,7 +85,7 @@ def load_player_data(horizon: int = 5, refresh: bool = False) -> PlayerData:
             "a90": p.loc[playing, "a90"], "b90": p.loc[playing, "bonus_per_90"],
             "bcs90": p.loc[playing, "bonus_cs_per_90"],
             "s90": p.loc[playing, "s90"], "dc90": p.loc[playing, "defensive_contribution_per_90"],
-            "thr": p.loc[playing, "dc_threshold"], "gcp": p.loc[playing, "gc_penalty"],
+            "thr": p.loc[playing, "dc_threshold"], "lam": p.loc[playing, "exp_conceded"],
             "xp": p.loc[playing, "xp"]}))
     players["xp"] = gw_xp.sum(axis=1).round(2).to_numpy()
     detail = (pd.concat(details, ignore_index=True) if details
