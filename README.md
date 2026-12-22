@@ -154,6 +154,6 @@ This project is not affiliated with or endorsed by the Premier League or Fantasy
 ## Celebration clips
 
 The home page's "Most in-form" cards play a player's celebration clip when there is one,
-and show his photo otherwise. Players level on points share the card, side by side. To add a clip, put a short MP4 in `public/celebrations/`
+and show his photo otherwise. Players level on points share the card and take turns on it. To add a clip, put a short MP4 in `public/celebrations/`
 named after the player's FPL photo `code` (in `/api/form`), e.g. `517052.mp4`, and list it
 in `public/celebrations/clips.json`: `{"517052": "517052.mp4"}`.

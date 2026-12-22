@@ -398,8 +398,24 @@ async function loadClips() {
 }
 
 function clipFailed(video) {
-  video.closest(".form-stat").classList.remove("has-clip");
-  video.remove();   // in a tie, the player's photo is right behind it
+  video.closest(".has-clip")?.classList.remove("has-clip");   // brings his photo back
+  video.remove();
+}
+
+// Players level on points take turns: one's clip and name show, then fade to the next.
+const TURN_MS = 4000;
+function takeTurns(card) {
+  const names = [...card.querySelectorAll(".form-tie-names strong")];
+  const media = [...card.querySelectorAll(".form-tie-media > div")];
+  let on = 0;
+  const show = () => [names, media].forEach((els) => els.forEach((el, i) => el.classList.toggle("on", i === on)));
+  show();
+  setInterval(() => {
+    on = (on + 1) % media.length;
+    const video = media[on].querySelector("video[autoplay]");
+    if (video) { video.currentTime = 0; video.play().catch(() => {}); }   // start his celebration from the top
+    show();
+  }, TURN_MS);
 }
 
 async function loadFormStats() {
@@ -417,7 +433,7 @@ async function loadFormStats() {
           onerror="clipFailed(this)"></video>` : "";
     const label = `Most in-form ${card.dataset.pos === "GKP" ? "GK" : card.dataset.pos} · ${range}`;
 
-    // Level on points: they share the card, with the clips side by side.
+    // Level on points: they share the card and take turns on it.
     const tied = all.filter((x) => x.total === p.total).slice(0, 3);
     card.classList.toggle("is-tie", tied.length > 1);
     if (tied.length > 1) {
@@ -427,8 +443,9 @@ async function loadFormStats() {
         <div class="form-tie-names">${tied.map((x) => `
           <strong title="${esc(x.team_name)}">${badge(x)}<span>${esc(x.name)}</span></strong>`).join("")}</div>
         <span class="form-stat-pts"><b data-pts>0</b> pts each</span>
-        <div class="form-tie-media">${tied.map((x) => `<div>${face(x, "face-xl")}${clip(x)}</div>`).join("")}</div>`;
+        <div class="form-tie-media">${tied.map((x) => `<div class="${clips[x.code] ? "has-clip" : ""}">${face(x, "face-xl")}${clip(x)}</div>`).join("")}</div>`;
       countUp(card.querySelector("[data-pts]"), p.total);
+      takeTurns(card);
       continue;
     }
     card.innerHTML = `
