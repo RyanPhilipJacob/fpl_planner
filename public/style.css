@@ -65,7 +65,7 @@ b { font-weight: 600; }
 }
 /* app.js moves this to the pointer. It sits behind the page, so panels glow through. */
 .cursor-glow {
-  position: absolute; left: -450px; top: -450px; width: 900px; height: 900px; opacity: 0; transition: opacity .5s; will-change: transform;
+  position: absolute; left: -210px; top: -210px; width: 420px; height: 420px; opacity: 0; transition: opacity .5s; will-change: transform;
   background: radial-gradient(circle, rgba(184, 255, 60, .17), rgba(61, 255, 176, .07) 38%, transparent 68%);
 }
 .glow-on .cursor-glow { opacity: 1; }
@@ -195,7 +195,7 @@ b { font-weight: 600; }
 .picks-head .muted { margin: 0; font-size: 13px; }
 .picks {
   display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); position: relative; overflow: hidden;
-  background: radial-gradient(520px circle at var(--mx) var(--my), rgba(184, 255, 60, .13), transparent 62%), var(--surface);
+  background: radial-gradient(260px circle at var(--mx) var(--my), rgba(184, 255, 60, .13), transparent 62%), var(--surface);
   border: 1px solid var(--line); border-radius: var(--radius); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
 }
 .pick {
@@ -231,13 +231,13 @@ main { animation: rise .5s var(--ease); padding-top: 24px; padding-bottom: 40px;
 .card, .stat, .picks { --mx: -999px; --my: -999px; }
 .card {
   position: relative; padding: clamp(18px, 2.2vw, 28px); margin-bottom: 18px;
-  background: radial-gradient(620px circle at var(--mx) var(--my), rgba(184, 255, 60, .085), transparent 60%), var(--surface);
+  background: radial-gradient(300px circle at var(--mx) var(--my), rgba(184, 255, 60, .085), transparent 60%), var(--surface);
   border: 1px solid var(--line); border-radius: var(--radius);
   backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
 }
 .card::before, .picks::after, .stat::after {
   content: ""; position: absolute; inset: 0; z-index: 3; padding: 1.5px; border-radius: inherit; pointer-events: none;
-  background: radial-gradient(420px circle at var(--mx) var(--my), rgba(184, 255, 60, .95), rgba(61, 255, 176, .35) 45%, transparent 72%);
+  background: radial-gradient(220px circle at var(--mx) var(--my), rgba(184, 255, 60, .95), rgba(61, 255, 176, .35) 45%, transparent 72%);
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor; mask-composite: exclude;
 }
