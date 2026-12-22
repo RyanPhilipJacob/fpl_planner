@@ -73,7 +73,7 @@ def fetch_fixtures(refresh: bool = False) -> list[dict]:
 
 
 def fetch_match_history(bootstrap: dict, fixtures: list[dict], refresh: bool = False) -> pd.DataFrame:
-    """Minutes for every player in every finished fixture his team has played.
+    """Minutes, clean sheet and bonus for every player in every finished fixture of his team.
 
     One row per (player, fixture), from the per-gameweek live endpoint: one request per
     gameweek, and gameweeks FPL has checked are cached for good. A player is listed for
@@ -88,9 +88,10 @@ def fetch_match_history(bootstrap: dict, fixtures: list[dict], refresh: bool = F
         for el in live["elements"]:
             for ex in el["explain"]:
                 if ex["fixture"] in finished:
-                    mins = next((s["value"] for s in ex["stats"] if s["identifier"] == "minutes"), 0)
-                    rows.append((el["id"], gw, ex["fixture"], mins))
-    return pd.DataFrame(rows, columns=["id", "gw", "fixture", "minutes"])
+                    stat = {s["identifier"]: s["value"] for s in ex["stats"]}
+                    rows.append((el["id"], gw, ex["fixture"], stat.get("minutes", 0),
+                                 stat.get("clean_sheets", 0), stat.get("bonus", 0)))
+    return pd.DataFrame(rows, columns=["id", "gw", "fixture", "minutes", "clean_sheet", "bonus"])
 
 
 def recent_points(bootstrap: dict, n: int = 6, refresh: bool = False) -> tuple[list[int], pd.DataFrame]:
@@ -114,6 +115,8 @@ def minutes_profile(history: pd.DataFrame, min_injury_run: int = 3) -> pd.DataFr
       involvement = games he played / games counted
       p60         = share of his appearances lasting 60+ minutes
       app_minutes = average minutes per appearance
+      cs_minutes, cs_bonus       = minutes and bonus points in games with a clean sheet
+      other_minutes, other_bonus = the same in games without one
 
     Games before his first appearance (signed later, injured at the start) and runs of
     `min_injury_run`+ missed games that he came back from (injuries) aren't counted. Single
@@ -139,8 +142,13 @@ def minutes_profile(history: pd.DataFrame, min_injury_run: int = 3) -> pd.DataFr
         if apps:
             out[pid] = (len(apps) / len(kept), sum(m >= 60 for m in apps) / len(apps),
                         sum(apps) / len(apps), len(kept))
-    return pd.DataFrame.from_dict(out, orient="index",
-                                  columns=["involvement", "p60", "app_minutes", "games_counted"])
+    profile = pd.DataFrame.from_dict(
+        out, orient="index", columns=["involvement", "p60", "app_minutes", "games_counted"])
+    clean = history["clean_sheet"] > 0
+    for name, games in (("cs", history[clean]), ("other", history[~clean])):
+        totals = games.groupby("id")[["minutes", "bonus"]].sum().reindex(profile.index).fillna(0.0)
+        profile[f"{name}_minutes"], profile[f"{name}_bonus"] = totals["minutes"], totals["bonus"]
+    return profile
 
 
 def next_gameweek(bootstrap: dict) -> int:
@@ -259,23 +267,24 @@ def odds_coverage(fixtures: pd.DataFrame, odds: pd.DataFrame | None) -> tuple[in
     return int(fx["cs"].notna().sum()) // 2, len(fx) // 2
 
 
-def expected_gc_penalty(lam: pd.Series, max_goals: int = 15) -> pd.Series:
-    """E[floor(X / 2)] for X ~ Poisson(lam): FPL's -1 per 2 goals conceded, in points.
+def expected_full_sets(mu: pd.Series, size: int, max_count: int = 40) -> pd.Series:
+    """E[floor(X / size)] for X ~ Poisson(mu): points FPL counts per full set, i.e. -1 per
+    2 goals conceded and +1 per 3 saves.
 
-    Not 0.5 * lam: conceding 1 goal costs nothing and 3 cost the same as 2, so the
-    expected deduction is roughly half of 0.5 * lam for typical values.
+    Not mu / size: a part-finished set is worth nothing (1 goal costs nothing, 5 saves
+    score the same as 3), so the expected number of full sets is lower.
     """
-    term = np.exp(-lam)                     # P(X = 0)
-    total = pd.Series(0.0, index=lam.index)
-    for k in range(1, max_goals + 1):
-        term = term * lam / k               # P(X = k)
-        total = total + (k // 2) * term
+    term = np.exp(-mu)                      # P(X = 0)
+    total = pd.Series(0.0, index=mu.index)
+    for k in range(1, max_count + 1):
+        term = term * mu / k                # P(X = k)
+        total = total + (k // size) * term
     return total
 
 
 def fixture_terms(fixtures: pd.DataFrame, strengths: pd.DataFrame,
                   odds: pd.DataFrame | None = None) -> pd.DataFrame:
-    """Per team, sums over its fixtures in the window of the per-fixture model inputs.
+    """The model inputs that depend on the fixture: one row per (team, fixture).
 
     Where bookmaker odds exist for a fixture they're used; otherwise the xG estimate:
       A       goals/assists multiplier: bookmaker expected goals / the team's xG per 90;
@@ -287,27 +296,26 @@ def fixture_terms(fixtures: pd.DataFrame, strengths: pd.DataFrame,
       opp_att opponent's attack (scales saves): opponent's bookmaker expected goals /
               league-average xG per 90; else opponent's attack ratio x tweak
     """
-    cols = ["n", "A", "lam", "p_cs", "gc_pen", "opp_att"]
     if fixtures.empty:
-        return pd.DataFrame(columns=cols, dtype=float)
+        return pd.DataFrame(columns=["team", "n", "A", "lam", "p_cs", "gc_pen", "opp_att"],
+                            dtype=float)
     fx = fixture_odds(fixtures, odds)
     att_venue = fx["home"].map({True: HOME_ADJ, False: AWAY_ADJ})
     def_venue = fx["home"].map({True: AWAY_ADJ, False: HOME_ADJ})
     opp_attack = fx["opp"].map(strengths["attack"]).fillna(1.0)
     est_lam = fx["team"].map(strengths["xgc90"]).fillna(strengths["xgc90"].mean())         * opp_attack * def_venue
     lam = fx["goals_against"].fillna(est_lam)
-    terms = pd.DataFrame({
+    return pd.DataFrame({
         "team": fx["team"],
         "n": 1.0,
         "A": (fx["goals_for"] / fx["team"].map(strengths["xg90"])).fillna(
             fx["opp"].map(strengths["weakness"]).fillna(1.0) * att_venue),
         "lam": lam,
         "p_cs": fx["cs"].fillna(np.exp(-lam)),
-        "gc_pen": expected_gc_penalty(lam),
+        "gc_pen": expected_full_sets(lam, 2),
         "opp_att": (fx["goals_against"] / strengths["xg90"].mean()).fillna(
             opp_attack * def_venue),           # opponent away when we're home: x0.95
     })
-    return terms.groupby("team")[cols].sum()
 
 
 def project_points(players: pd.DataFrame, fixtures: pd.DataFrame, gws_played: int,
@@ -318,7 +326,8 @@ def project_points(players: pd.DataFrame, fixtures: pd.DataFrame, gws_played: in
 
     Per fixture, summed over the window (double gameweeks count twice, blanks zero):
 
-      GK  = appearance + P(60+) * [4 * P(CS) - E(floor(GC / 2))] + E(saves) / 3 + bonus
+      GK  = appearance + P(60+) * [4 * P(CS) - E(floor(GC / 2))]
+            + E(floor(saves / 3)) + bonus
       DEF = appearance + P(60+) * [4 * P(CS) - E(floor(GC / 2))]
             + (m/90) * A * (6 * xG/90 + 3 * xA/90) + DC + bonus
       MID = appearance + (m/90) * A * (5 * xG/90 + 3 * xA/90) + P(60+) * P(CS) * 1 + DC + bonus
@@ -334,8 +343,11 @@ def project_points(players: pd.DataFrame, fixtures: pd.DataFrame, gws_played: in
     E(GC)      = own xG conceded per 90 x opponent's attack ratio (x0.95 home, x1.05 away)
     P(CS)      = exp(-E(GC))
     DC         = 2 * P(plays) * P(defensive actions in a match >= threshold), Poisson
-    E(saves)   = saves per 90 x (m/90) x opponent's attack ratio
-    bonus      = bonus points per 90 x (m/90)
+    saves      = Poisson; if he plays, its mean is saves per 90 x (minutes per appearance
+                 / 90) x opponent's attack ratio. Only full sets of 3 score.
+    bonus      = bonus points per 90 x (m/90). For keepers the rate depends on the clean
+                 sheet, since that's when they get bonus:
+                 P(CS) x rate in clean sheets + (1 - P(CS)) x rate in other games
     Per-90 rates (xG, xA, defensive contributions, saves, bonus) are shrunk toward the
     position average by PRIOR_MINUTES, so tiny samples don't dominate.
     Where `odds` has bookmaker figures for a fixture, they replace A, E(GC), P(CS) and the
@@ -387,8 +399,19 @@ def project_points(players: pd.DataFrame, fixtures: pd.DataFrame, gws_played: in
         prior = (df[col] * mins).groupby(pos).sum() / mins.groupby(pos).sum()
         df[col] = (df[col] * mins + pos.map(prior) * PRIOR_MINUTES) / (mins + PRIOR_MINUTES)
 
+    # Keepers' bonus with and without a clean sheet, each shrunk toward the keeper average.
+    keeper = pos == "GKP"
+    df["bonus_cs_per_90"] = df["bonus_per_90"]
+    if profile is not None and not profile.empty:
+        for name, col in (("cs", "bonus_cs_per_90"), ("other", "bonus_per_90")):
+            played = prof[f"{name}_minutes"].fillna(0.0).set_axis(df.index)[keeper]
+            points = prof[f"{name}_bonus"].fillna(0.0).set_axis(df.index)[keeper]
+            if played.sum() > 0:
+                prior = points.sum() / played.sum()     # bonus points per minute
+                df.loc[keeper, col] = ((points + prior * PRIOR_MINUTES)
+                                       / (played + PRIOR_MINUTES) * 90)
+
     # --- Per-match terms that don't depend on the opponent ---------------------------
-    bonus = df["bonus_per_90"] * m90
     threshold = pos.map(DC_THRESHOLD)
     dc_mu = df["defensive_contribution_per_90"] * df["app_minutes"] / 90
     dc = pd.Series(0.0, index=df.index)
@@ -400,7 +423,8 @@ def project_points(players: pd.DataFrame, fixtures: pd.DataFrame, gws_played: in
     attack90 = attack90.where(pos != "GKP", 0.0)   # the GK formula has no attacking term
 
     # --- Opponent-dependent terms, summed over each team's fixtures ------------------
-    fx = fixture_terms(fixtures, team_strengths(df), odds)
+    matches = fixture_terms(fixtures, team_strengths(df), odds)
+    fx = matches.groupby("team").sum()
     team = lambda col: df["team"].map(fx[col]).fillna(0.0)
     df["n_fixtures"] = team("n").astype(int)
     df["attack_factor"] = team("A")      # sum of A
@@ -416,20 +440,25 @@ def project_points(players: pd.DataFrame, fixtures: pd.DataFrame, gws_played: in
     df["dc_chance"] = (dc / DC_PTS).where(threshold.notna())   # P(plays and hits threshold)
     # Inputs to rebuild a single match's xP elsewhere (the website recomputes it when the
     # user overrides minutes, xG, xA, clean-sheet or DefCon chances): per-90 rates already
-    # scaled for the opponent, and the minutes model.
+    # scaled for the opponent (s90 is saves, not points), and the minutes model.
     df["p_play"], df["p60"] = p_play, p60
     df["g90"] = (df["expected_goals_per_90"] * df["attack_factor"]).where(outfield, 0.0)
     df["a90"] = (df["expected_assists_per_90"] * df["attack_factor"]).where(outfield, 0.0)
-    df["s90"] = (df["saves_per_90"] * team("opp_att") / 3).where(pos == "GKP", 0.0)
+    df["s90"] = (df["saves_per_90"] * team("opp_att")).where(keeper, 0.0)
     df["dc_threshold"] = threshold
 
     defence = p60 * (pos.map(CS_PTS) * df["cs_chance"]
                      - df["gc_penalty"].where(pos.isin(["GKP", "DEF"]), 0.0))
-    saves = (df["saves_per_90"] * m90 * team("opp_att") / 3).where(pos == "GKP", 0.0)
+    # Save points are worked out match by match: they don't scale with the number of saves.
+    gk = df.loc[keeper, ["id", "team", "saves_per_90", "app_minutes"]].merge(matches, on="team")
+    save_pts = expected_full_sets(gk["saves_per_90"] * gk["app_minutes"] / 90 * gk["opp_att"], 3)
+    saves = p_play * df["id"].map(save_pts.groupby(gk["id"]).sum()).fillna(0.0)
+    bonus = m90 * (df["n_fixtures"] * df["bonus_per_90"]
+                   + df["cs_chance"] * (df["bonus_cs_per_90"] - df["bonus_per_90"]))
 
-    df["xp"] = (df["n_fixtures"] * (appearance + dc + bonus)
+    df["xp"] = (df["n_fixtures"] * (appearance + dc)
                 + m90 * attack90 * df["attack_factor"]
-                + defence + saves).round(2)
+                + defence + saves + bonus).round(2)
     return df
 
 

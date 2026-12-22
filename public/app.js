@@ -82,6 +82,13 @@ function poissonAtLeast(mu, k) {
   return Math.max(0, 1 - below);
 }
 
+// Expected full sets of `size` when the count is Poisson(mu): FPL gives 1 point per 3 saves.
+function expectedFullSets(mu, size) {
+  let term = Math.exp(-mu), total = 0;
+  for (let i = 1; i <= 40; i++) { term *= mu / i; total += Math.floor(i / size) * term; }
+  return total;
+}
+
 // Overrides: "playerId:gw:slot" -> {xmin, xg, xa, cs, dc}, saved in this browser.
 let overrides = store.get("overrides", {});
 const ovKey = (pid, f) => `${pid}:${f.gw}:${f.slot}`;
@@ -108,8 +115,10 @@ function matchValues(player, f, ov = mergedOv(player.id, f)) {
   const pos = player.pos;
   const attack = pos === "GKP" ? 0 : GOAL_PTS[pos] * v.xg + ASSIST_PTS * v.xa;
   const conceded = pos === "GKP" || pos === "DEF" ? k.gcp : 0;
+  const saves = pos === "GKP" ? pp * expectedFullSets(k.s90 * am / 90, 3) : 0;
+  const bonus = (k.b90 + v.cs * (k.bcs90 - k.b90)) * m / 90;   // keepers get most of theirs in clean sheets
   v.xp = 2 * p60 + (pp - p60) + attack + p60 * (CS_PTS[pos] * v.cs - conceded)
-    + DC_PTS * (v.dc ?? 0) + (k.b90 + k.s90) * m / 90;
+    + DC_PTS * (v.dc ?? 0) + saves + bonus;
   return v;
 }
 

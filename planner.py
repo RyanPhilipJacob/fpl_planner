@@ -82,6 +82,7 @@ def load_player_data(horizon: int = 5, refresh: bool = False) -> PlayerData:
             "pp": p.loc[playing, "p_play"], "p60": p.loc[playing, "p60"],
             "am": p.loc[playing, "app_minutes"], "g90": p.loc[playing, "g90"],
             "a90": p.loc[playing, "a90"], "b90": p.loc[playing, "bonus_per_90"],
+            "bcs90": p.loc[playing, "bonus_cs_per_90"],
             "s90": p.loc[playing, "s90"], "dc90": p.loc[playing, "defensive_contribution_per_90"],
             "thr": p.loc[playing, "dc_threshold"], "gcp": p.loc[playing, "gc_penalty"],
             "xp": p.loc[playing, "xp"]}))
