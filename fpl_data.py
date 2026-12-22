@@ -38,7 +38,7 @@ PRIOR_MINUTES = 180
 # records (this season and last) are pulled much harder toward average, and so is each
 # opponent's record of forcing saves. Tuned to the keeper order of a reference projection
 # set, and checked against this season's results.
-KEEPER_SAVES_PRIOR = 4500    # minutes of an average keeper
+KEEPER_SAVES_PRIOR = 5500    # minutes of an average keeper
 KEEPER_BONUS_PRIOR = 10000   # minutes of an average keeper's clean sheets
 SAVES_FORCED_PRIOR = 20      # matches of an average opponent
 
@@ -194,27 +194,16 @@ def finished_gameweeks(bootstrap: dict) -> int:
     return sum(1 for ev in bootstrap["events"] if ev["finished"])
 
 
-def return_dates(news: pd.Series, added: pd.Series) -> pd.Series:
-    """The day a player is back, from news like "Suspended until 30 Dec" or "Knee injury -
-    Expected back 10 Jan" (blank if it doesn't say)."""
-    added = pd.to_datetime(added, utc=True)
-    day = news.str.extract(r"(?:until|Expected back) (\d{1,2} [A-Z][a-z]{2})")[0]
-    date = pd.to_datetime(day + " " + added.dt.strftime("%Y"), format="%d %b %Y", utc=True,
-                          errors="coerce")
-    return date.where(~(date < added.dt.normalize()), date + pd.DateOffset(years=1))
-
-
 def load_players(bootstrap: dict) -> pd.DataFrame:
     teams = {t["id"]: t["short_name"] for t in bootstrap["teams"]}
     df = pd.DataFrame(bootstrap["elements"])
-    df["returns"] = return_dates(df["news"], df["news_added"])
     df = df[[
         "id", "code", "web_name", "team", "element_type", "now_cost", "total_points",
         "points_per_game", "form", "minutes", "status",
         "chance_of_playing_next_round", "selected_by_percent",
         "starts", "bonus", "expected_goals", "expected_goals_per_90",
         "expected_assists_per_90", "expected_goals_conceded", "saves",
-        "defensive_contribution_per_90", "returns",
+        "defensive_contribution_per_90",
     ]].copy()
     for col in ("points_per_game", "form", "selected_by_percent", "expected_goals",
                 "expected_goals_per_90", "expected_assists_per_90", "expected_goals_conceded",
@@ -229,18 +218,16 @@ def load_players(bootstrap: dict) -> pd.DataFrame:
 def fixture_table(fixtures: list[dict], start_gw: int, horizon: int) -> pd.DataFrame:
     """One row per (team, fixture) in the window, with that team's difficulty rating."""
     end_gw = start_gw + horizon - 1
-    cols = ["team", "gw", "opp", "home", "difficulty", "kickoff"]
     rows = []
     for f in fixtures:
         gw = f.get("event")
         if gw is None or not (start_gw <= gw <= end_gw):
             continue  # unscheduled or outside the window
         rows.append({"team": f["team_h"], "gw": gw, "opp": f["team_a"], "home": True,
-                     "difficulty": f["team_h_difficulty"], "kickoff": f["kickoff_time"]})
+                     "difficulty": f["team_h_difficulty"]})
         rows.append({"team": f["team_a"], "gw": gw, "opp": f["team_h"], "home": False,
-                     "difficulty": f["team_a_difficulty"], "kickoff": f["kickoff_time"]})
-    df = pd.DataFrame(rows, columns=cols)
-    return df.assign(kickoff=pd.to_datetime(df["kickoff"], utc=True))
+                     "difficulty": f["team_a_difficulty"]})
+    return pd.DataFrame(rows, columns=["team", "gw", "opp", "home", "difficulty"])
 
 
 def team_strengths(players: pd.DataFrame) -> pd.DataFrame:
@@ -403,10 +390,7 @@ def project_points(players: pd.DataFrame, fixtures: pd.DataFrame, gws_played: in
     have their own, stronger settings (KEEPER_SAVES_PRIOR and so on).
     Where `odds` has bookmaker figures for a fixture, they replace A, E(GC) and P(CS) for
     that fixture (see fixture_terms).
-    availability = chance_of_playing_next_round (0 if injured/suspended/gone). A keeper with
-                 a return date only misses the matches before it. Keepers all get the average
-                 keeper's minutes per appearance and P(60+). Only one keeper per team
-                 plays: the regular starter comes first and the others share what's left.
+    availability = chance_of_playing_next_round (0 if injured/suspended/gone).
     overrides  = manual expectations (columns id, start, minutes) that replace the minutes
                  model for those players: P(plays) = start, minutes per appearance =
                  minutes, and he reaches 60 if minutes >= 60. Pass one gameweek's rows.
@@ -421,10 +405,6 @@ def project_points(players: pd.DataFrame, fixtures: pd.DataFrame, gws_played: in
     chance = df["chance_of_playing_next_round"]
     available = df["status"].isin(["a", "d"])
     df["availability"] = (chance.fillna(100) / 100.0).where(available, 0.0)
-    for i, r in df[keeper & ~available & df["returns"].notna()].iterrows():
-        kickoffs = fixtures.loc[fixtures["team"] == r["team"], "kickoff"]
-        if len(kickoffs):
-            df.loc[i, "availability"] = (kickoffs >= r["returns"]).mean()
 
     # --- Minutes ---------------------------------------------------------------------
     if profile is not None and not profile.empty:
@@ -432,34 +412,21 @@ def project_points(players: pd.DataFrame, fixtures: pd.DataFrame, gws_played: in
         df["involvement"] = prof["involvement"].fillna(0.0).to_numpy()
         df["share_60"] = prof["p60"].fillna(0.0).to_numpy()
         df["app_minutes"] = prof["app_minutes"].fillna(0.0).to_numpy()
-        # A keeper only leaves early if he's hurt or sent off, and that's no habit: one red
-        # card shouldn't cut his minutes for weeks. They all get the average keeper's.
-        apps = (prof["involvement"] * prof["games_counted"]).fillna(0.0).to_numpy() * keeper
-        if apps.sum() > 0:
-            for col in ("share_60", "app_minutes"):
-                df.loc[keeper, col] = (df[col] * apps).sum() / apps.sum()
     else:   # season totals only
         starts = df["starts"]
         start_minutes = (df["minutes"] / starts.where(starts > 0)).clip(upper=90).fillna(0.0)
         df["involvement"] = (starts / gws).clip(upper=1.0)
         df["share_60"] = (start_minutes >= 60).astype(float)
         df["app_minutes"] = start_minutes
-    manual = pd.Series(False, index=df.index)
     if overrides is not None and not overrides.empty:
         o = overrides.set_index("id")
-        manual = rows = df["id"].isin(o.index)
+        rows = df["id"].isin(o.index)
         ids = df.loc[rows, "id"]
         df.loc[rows, "availability"] = 1.0
         df.loc[rows, "involvement"] = ids.map(o["start"]).to_numpy()
         df.loc[rows, "app_minutes"] = ids.map(o["minutes"]).to_numpy()
         df.loc[rows, "share_60"] = (ids.map(o["minutes"]) >= 60).astype(float).to_numpy()
     p_play = df["availability"] * df["involvement"]
-    # Only one keeper plays. Manual expectations come first, then the regular starter, and
-    # the others share whatever chance he leaves.
-    queue = df.assign(p=p_play, manual=manual)[keeper].sort_values(
-        ["team", "manual", "involvement", "minutes"], ascending=[True, False, False, False])
-    taken = queue.groupby("team")["p"].cumsum() - queue["p"]
-    p_play.loc[queue.index] = queue["p"].clip(upper=(1 - taken).clip(lower=0.0))
     df["exp_minutes"] = p_play * df["app_minutes"]
     m90 = df["exp_minutes"] / 90
     p60 = p_play * df["share_60"]
