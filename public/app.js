@@ -146,7 +146,7 @@ function gwCell(xp, fixtures, pid, gw) {
   const t = Math.min(1, Math.max(0, (xp - HEAT_LOW) / (HEAT_HIGH - HEAT_LOW)));
   const opp = fixtures.map((f) => `${esc(f.opp)} ${f.home ? "H" : "A"}`).join(" + ");
   const edited = fixtures.some((f) => hasOv(pid, f));
-  return `<td class="gw${t > 0.6 ? " hot" : ""}${edited ? " edited" : ""}" style="--t:${t.toFixed(3)}" data-pid="${pid}" data-gw="${gw}">
+  return `<td class="gw${t > 0.66 ? " hot" : ""}${edited ? " edited" : ""}" style="--t:${t.toFixed(3)}" data-pid="${pid}" data-gw="${gw}">
     <b>${f1(xp)}</b><span>${opp}</span></td>`;
 }
 
@@ -549,15 +549,6 @@ $("#hero-picks").addEventListener("click", (e) => {
   $("#db-card").scrollIntoView({ behavior: "smooth", block: "start" });
 });
 
-// Cards light up where the pointer is.
-addEventListener("pointermove", (e) => {
-  const card = e.target.closest?.(".card");
-  if (!card) return;
-  const r = card.getBoundingClientRect();
-  card.style.setProperty("--mx", `${e.clientX - r.left}px`);
-  card.style.setProperty("--my", `${e.clientY - r.top}px`);
-}, { passive: true });
-
 function renderPlayers() {
   if (!db.data) return;
   renderHero();
@@ -703,7 +694,7 @@ function renderTransfers() {
 // Hover a row: the next 5 gameweeks side by side, and the runners-up.
 let trRows = [];
 const trTip = $("#tr-tip");
-document.body.append(trTip);   // the card's backdrop-filter would otherwise pin "fixed" to the card
+document.body.append(trTip);   // outside the card, so nothing in it can clip the box
 $("#tr-chart").addEventListener("pointermove", (e) => {
   const row = e.target.closest(".tr-row[data-i]");
   if (!row) { trTip.hidden = true; return; }

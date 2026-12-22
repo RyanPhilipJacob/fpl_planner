@@ -351,7 +351,7 @@ function oddsCell(fs, m) {
     `goals ${f.goals ?? "?"}, conceded ${f.conceded ?? "?"}`).join("\n");
   if (v == null) return `<td class="gw blank" title="${esc(title)}"><b>?</b><span>${opp}</span></td>`;
   const t = Math.max(0, Math.min(1, v / (m.perMatch * fs.length)));
-  return `<td class="gw${t > 0.6 ? " hot" : ""}" style="--t:${t.toFixed(3)}" title="${esc(title)}"><b>${m.cell(v, fs.length)}</b><span>${opp}</span></td>`;
+  return `<td class="gw${t > 0.66 ? " hot" : ""}" style="--t:${t.toFixed(3)}" title="${esc(title)}"><b>${m.cell(v, fs.length)}</b><span>${opp}</span></td>`;
 }
 
 function renderLeaders(rows) {
