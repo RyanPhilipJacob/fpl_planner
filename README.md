@@ -91,9 +91,22 @@ FWD = appearance + (m/90) × A × (4 × xG/90 + 3 × xA/90) + DC + bonus
 - **P(CS) (clean sheet)**: e^−E(GC), treating goals conceded as a Poisson count.
 - **E(⌊GC / 2⌋)**: the expected goals-conceded deduction. FPL takes 1 point per 2 goals conceded, so 1 goal costs nothing and 3 cost the same as 2. With goals conceded as a Poisson count this is about half of 0.5 × E(GC): 0.28 points at 1 expected goal, 0.76 at 2.
 - **DC (defensive contribution)**: 2 × P(plays) × P(reaching the threshold in a match): 10 clearances, blocks, interceptions and tackles for defenders, 12 including recoveries for midfielders and forwards (rare for forwards, but it counts). The match count is treated as Poisson, with its average taken from his defensive contributions per 90 over a typical start.
-- **E(⌊saves / 3⌋)**: the expected save points. FPL gives 1 point per 3 saves, so 5 saves score the same as 3. The number of saves is treated as Poisson, with its average taken from his saves per 90 × the opponent's attack, with the same home/away tweak.
-- **Bonus**: bonus points per 90 × m/90. Keepers get most of theirs in clean sheets, so they have two rates, one for games with a clean sheet and one for games without, weighted by P(CS).
-- **Small samples**: every per-90 rate (xG, xA, defensive contributions, saves, bonus) is pulled toward the position average as if the player had also played 180 minutes at that average. A player back from injury with one 90-minute game is mostly average; a regular with 1,200 minutes is barely affected.
+- **E(⌊saves / 3⌋)**: the expected save points. FPL gives 1 point per 3 saves, so 5 saves score the same as 3. The number of saves is treated as Poisson, with an average of:
+
+  ```
+  E(GC) × league saves per expected goal × opponent × keeper × m/90
+  ```
+
+  - **Opponent**: the saves it has forced this season ÷ the saves its xG should have forced. Some teams shoot a lot from distance and keep keepers busy.
+  - **Keeper**: the saves he has made ÷ the saves an average keeper would have made from the xG he faced, over this season and last. Comparing with the xG he faced means a leaky defence isn't counted twice.
+- **Bonus**: bonus points per 90 × m/90. Keepers get nearly all of theirs in clean sheets, so they have two rates, one for games with a clean sheet (this season and last) and one for games without, weighted by P(CS).
+- **Small samples**: every per-90 rate (xG, xA, defensive contributions, bonus) is pulled toward the position average as if the player had also played 180 minutes at that average. A player back from injury with one 90-minute game is mostly average; a regular with 1,200 minutes is barely affected.
+- **Keepers**: saves and bonus depend much more on the match than on the keeper, so their records are pulled toward average harder: 4,500 minutes for saves, 10,000 clean-sheet minutes for bonus, and 20 matches for the saves an opponent forces. These were tuned so the keeper order is close to a reference projection set, and checked against this season's results. Keepers also:
+  - all get the average keeper's minutes per appearance, so one red card doesn't cut his minutes for weeks;
+  - only miss the matches before their return date, when FPL gives one ("Suspended until 30 Dec");
+  - share one place per team, so a backup shows 0 while the first choice is fit.
+
+  Last season's totals are in `keepers.csv`. Run `python update_keepers.py` to rebuild it each season, or when a keeper with FPL history joins.
 
 ### Manual minutes overrides (file)
 
@@ -115,7 +128,6 @@ If `odds.csv` has bookmaker figures for a fixture, they replace the xG estimates
 | P(CS) | the team's clean-sheet probability |
 | E(GC) | the opponent's expected goals |
 | A | the team's expected goals ÷ its season xG per 90, so a player's xG and xA scale to the bookmakers' view of his team |
-| Expected saves | scaled by the opponent's expected goals ÷ the league-average xG per 90 |
 
 Fixtures with no odds use the xG estimates, so a horizon past the last gameweek in the file still works. The file has one row per team per match:
 
