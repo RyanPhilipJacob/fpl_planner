@@ -212,8 +212,8 @@ b { font-weight: 600; }
 .pick-xp b { font: 800 40px/.85 var(--display); color: var(--text); margin-right: 2px; font-variant-numeric: tabular-nums; }
 .pick:first-child .pick-xp b { color: var(--green); }
 .pick-xp em { display: block; font-style: normal; font-weight: 600; font-size: 12px; margin-top: 7px; }
-.pick > .pick-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--line); }
-.pick-bar i { display: block; height: 100%; background: var(--green); animation: grow 1s var(--ease) both; animation-delay: calc(var(--d, 0ms) + 200ms); }
+.pick-bar { align-self: stretch; height: 4px; margin-top: 10px; border-radius: 99px; background: rgba(255, 255, 255, .12); overflow: hidden; }
+.pick-bar i { display: block; height: 100%; border-radius: inherit; background: var(--green); animation: grow 1s var(--ease) both; animation-delay: calc(var(--d, 0ms) + 200ms); }
 @keyframes grow { from { width: 0; } }
 .pick.skeleton { background: linear-gradient(100deg, transparent 30%, var(--surface-2) 50%, transparent 70%); background-size: 300% 100%; animation: shimmer 1.4s linear infinite; }
 @keyframes shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
