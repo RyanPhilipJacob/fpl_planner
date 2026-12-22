@@ -398,9 +398,8 @@ async function loadClips() {
 }
 
 function clipFailed(video) {
-  const card = video.closest(".form-stat");
-  card.classList.remove("has-clip");
-  video.remove();
+  video.closest(".form-stat").classList.remove("has-clip");
+  video.remove();   // in a tie, the player's photo is right behind it
 }
 
 async function loadFormStats() {
@@ -409,18 +408,36 @@ async function loadFormStats() {
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const range = `GW${d.gws[0]}–GW${d.gws.at(-1)}`;
   for (const card of $$(".form-stat")) {
-    const p = d.positions[card.dataset.pos]?.[0];
+    const all = d.positions[card.dataset.pos] || [];
+    const p = all[0];
     if (!p) continue;
-    const team = { short: p.team, name: p.team_name, code: p.team_code };
+    const badge = (x) => crest({ short: x.team, name: x.team_name, code: x.team_code }, "crest-xs");
+    const clip = (x) => clips[x.code] ? `<video class="form-stat-clip" src="/celebrations/${encodeURIComponent(clips[x.code])}"
+          muted loop playsinline ${still ? 'preload="metadata"' : "autoplay"} aria-hidden="true"
+          onerror="clipFailed(this)"></video>` : "";
+    const label = `Most in-form ${card.dataset.pos === "GKP" ? "GK" : card.dataset.pos} · ${range}`;
+
+    // Level on points: they share the card, with the clips side by side.
+    const tied = all.filter((x) => x.total === p.total).slice(0, 3);
+    card.classList.toggle("is-tie", tied.length > 1);
+    if (tied.length > 1) {
+      card.classList.remove("has-clip");
+      card.innerHTML = `
+        <span>${label}</span>
+        <div class="form-tie-names">${tied.map((x) => `
+          <strong title="${esc(x.team_name)}">${badge(x)}<span>${esc(x.name)}</span></strong>`).join("")}</div>
+        <span class="form-stat-pts"><b data-pts>0</b> pts each</span>
+        <div class="form-tie-media">${tied.map((x) => `<div>${face(x, "face-xl")}${clip(x)}</div>`).join("")}</div>`;
+      countUp(card.querySelector("[data-pts]"), p.total);
+      continue;
+    }
     card.innerHTML = `
-      <span>Most in-form ${card.dataset.pos === "GKP" ? "GK" : card.dataset.pos} · ${range}</span>
+      <span>${label}</span>
       <strong class="form-stat-name">${esc(p.name)}</strong>
-      <span class="form-stat-team">${crest(team, "crest-xs")}${esc(p.team_name)}</span>
+      <span class="form-stat-team">${badge(p)}${esc(p.team_name)}</span>
       <span class="form-stat-pts"><b data-pts>0</b> pts</span>
       ${face(p, "face-xl")}
-      ${clips[p.code] ? `<video class="form-stat-clip" src="/celebrations/${encodeURIComponent(clips[p.code])}"
-          muted loop playsinline ${still ? 'preload="metadata"' : "autoplay"} aria-hidden="true"
-          onerror="clipFailed(this)"></video>` : ""}`;
+      ${clip(p)}`;
     card.classList.toggle("has-clip", !!clips[p.code]);
     countUp(card.querySelector("[data-pts]"), p.total);
   }
