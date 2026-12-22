@@ -549,29 +549,14 @@ $("#hero-picks").addEventListener("click", (e) => {
   $("#db-card").scrollIntoView({ behavior: "smooth", block: "start" });
 });
 
-// A light follows the pointer: behind the page, and along the edges of the cards near it.
-if (matchMedia("(hover: hover)").matches) {
-  const light = $(".cursor-glow"), lit = [...$$(".card, .stat, .picks")];
-  let x = 0, y = 0, queued = false;
-  const paint = () => {
-    queued = false;
-    light.style.transform = `translate(${x}px, ${y}px)`;
-    const boxes = lit.map((el) => el.getBoundingClientRect());   // read them all, then write
-    lit.forEach((el, i) => {
-      if (!boxes[i].width) return;   // on the other tab
-      el.style.setProperty("--mx", `${x - boxes[i].left}px`);
-      el.style.setProperty("--my", `${y - boxes[i].top}px`);
-    });
-  };
-  const queue = () => { if (!queued) { queued = true; requestAnimationFrame(paint); } };
-  addEventListener("pointermove", (e) => {
-    x = e.clientX; y = e.clientY;
-    document.body.classList.add("glow-on");
-    queue();
-  }, { passive: true });
-  addEventListener("scroll", () => { if (document.body.classList.contains("glow-on")) queue(); }, { passive: true });
-  document.documentElement.addEventListener("pointerleave", () => document.body.classList.remove("glow-on"));
-}
+// Cards light up where the pointer is.
+addEventListener("pointermove", (e) => {
+  const card = e.target.closest?.(".card, .stat, .picks");
+  if (!card) return;
+  const r = card.getBoundingClientRect();
+  card.style.setProperty("--mx", `${e.clientX - r.left}px`);
+  card.style.setProperty("--my", `${e.clientY - r.top}px`);
+}, { passive: true });
 
 function renderPlayers() {
   if (!db.data) return;
