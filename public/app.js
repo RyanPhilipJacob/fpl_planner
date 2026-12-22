@@ -549,14 +549,27 @@ $("#hero-picks").addEventListener("click", (e) => {
   $("#db-card").scrollIntoView({ behavior: "smooth", block: "start" });
 });
 
-// Cards light up where the pointer is.
+// Cards light up where the pointer is (at most once per frame).
+let lightAt = null;
 addEventListener("pointermove", (e) => {
-  const card = e.target.closest?.(".card, .stat, .picks");
-  if (!card) return;
-  const r = card.getBoundingClientRect();
-  card.style.setProperty("--mx", `${e.clientX - r.left}px`);
-  card.style.setProperty("--my", `${e.clientY - r.top}px`);
+  const queued = lightAt;
+  lightAt = e;
+  if (queued) return;
+  requestAnimationFrame(() => {
+    const { target, clientX, clientY } = lightAt;
+    lightAt = null;
+    const card = target.closest?.(".card, .stat, .picks");
+    if (!card) return;
+    const r = card.getBoundingClientRect();
+    card.style.setProperty("--mx", `${clientX - r.left}px`);
+    card.style.setProperty("--my", `${clientY - r.top}px`);
+  });
 }, { passive: true });
+
+// The background stops drifting once you're a screen down, where the tables need the speed.
+const restBackground = () => document.body.classList.toggle("bg-rest", scrollY > innerHeight);
+addEventListener("scroll", restBackground, { passive: true });
+restBackground();
 
 function renderPlayers() {
   if (!db.data) return;

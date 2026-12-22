@@ -413,10 +413,16 @@ function takeTurns(card) {
   setInterval(() => {
     on = (on + 1) % media.length;
     const video = media[on].querySelector("video[autoplay]");
-    if (video) { video.currentTime = 0; video.play().catch(() => {}); }   // start his celebration from the top
+    if (video && !card.classList.contains("off-screen")) { video.currentTime = 0; video.play().catch(() => {}); }   // start his celebration from the top
     show();
   }, TURN_MS);
 }
+
+// Clips only play while their card is on screen, so they don't slow down the tables below.
+const clipWatcher = new IntersectionObserver((entries) => entries.forEach(({ target, isIntersecting }) => {
+  target.classList.toggle("off-screen", !isIntersecting);
+  target.querySelectorAll("video[autoplay]").forEach((v) => isIntersecting ? v.play().catch(() => {}) : v.pause());
+}));
 
 async function loadFormStats() {
   let d, clips;
@@ -459,7 +465,7 @@ async function loadFormStats() {
     countUp(card.querySelector("[data-pts]"), p.total);
   }
 }
-loadFormStats();
+loadFormStats().then(() => $$(".form-stat").forEach((card) => clipWatcher.observe(card)));
 
 // Tap a team on a touch screen to play its badge animation once (hover does it with a mouse).
 const MORPH_MS = 2800;   // keep in step with the badge-out / mascot-in animations in style.css
