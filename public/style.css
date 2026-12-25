@@ -382,6 +382,12 @@ input[type="range"]:focus-visible { outline: 2px solid var(--green); outline-off
 /* Gameweek cells: --t (0 to 1) runs from dark turf to lime. The scripts switch to dark
    text (.hot) at 0.66, where the two text colours are equally readable. */
 .table th.gw { text-align: center; min-width: 66px; }
+.filters .gw-pick { grid-column: 1 / -1; }
+.gw-pick .chips { max-width: 100%; }
+.gw-pick .chips button { min-width: 0; flex: 1 1 auto; padding-inline: 8px; }
+.gw-eye { margin-left: 5px; padding: 2px; border: 0; background: none; color: inherit; opacity: .55; cursor: pointer; vertical-align: middle; }
+.gw-eye:hover, .gw-eye:focus-visible { opacity: 1; color: var(--green); }
+.gw-eye svg { display: block; width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; }
 .table td.gw {
   text-align: center; padding: 7px 4px; line-height: 1.2;
   background: color-mix(in oklch, #b8ff3c calc(var(--t, 0) * var(--t, 0) * 100%), #102b1c);

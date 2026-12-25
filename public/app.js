@@ -434,7 +434,7 @@ async function api(path) {
 
 // ---------- Player database ---------------------------------------------------------------
 
-const db = { data: null, horizon: null, sort: { key: "xp", asc: false }, pos: new Set(), mine: new Set() };
+const db = { data: null, horizon: null, sort: { key: "xp", asc: false }, pos: new Set(), mine: new Set(), hiddenGws: new Set() };
 const HORIZON = 5;   // the site always shows the next 5 gameweeks
 const dbPrice = $("#db-price");
 const dbPriceOut = $('output[data-for="db-price"]');
@@ -487,6 +487,25 @@ async function loadPlayers() {
   }
 }
 
+// The database can leave gameweeks out: their columns go, and the totals count only the rest.
+const shownGws = () => db.data.gws.map((g, i) => i).filter((i) => !db.hiddenGws.has(db.data.gws[i]));
+
+function shownTotals(x, shown) {
+  const xp = shown.reduce((sum, i) => sum + x.gw_xp[i], 0);
+  return { xp, xp_gw: xp / shown.length, xppm: x.price > 0 ? xp / x.price : 0 };
+}
+
+function toggleGw(g) {
+  if (db.hiddenGws.has(g)) db.hiddenGws.delete(g);
+  else if (shownGws().length > 1) db.hiddenGws.add(g);   // one always stays
+  if (db.sort.key.startsWith("gw:") && db.hiddenGws.has(db.data.gws[Number(db.sort.key.slice(3))])) {
+    db.sort = { key: "xp", asc: false };
+  }
+  renderPlayers();
+}
+
+const EYE_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>`;
+
 function filteredPlayers() {
   const terms = $("#db-search").value.split(",").map((t) => t.trim().toLowerCase()).filter(Boolean);
   const team = $("#db-team").value;
@@ -495,13 +514,15 @@ function filteredPlayers() {
   // "My team only" shows your whole squad, even injured or expensive players the
   // price and "projected 0" filters would hide.
   const mineOnly = db.mine.size > 0 && $("#myteam-only").checked;
+  const shown = shownGws();
+  const totals = new Map(db.data.players.map((x) => [x.id, shownTotals(x, shown)]));
   const rows = db.data.players.filter((x) =>
-    (mineOnly ? db.mine.has(x.id) : x.price <= maxPrice && (!hideZero || x.xp > 0)) &&
+    (mineOnly ? db.mine.has(x.id) : x.price <= maxPrice && (!hideZero || totals.get(x.id).xp > 0)) &&
     (!db.pos.size || db.pos.has(x.pos)) &&
     (!team || x.team === team) &&
     (!terms.length || terms.some((t) => x.name.toLowerCase().includes(t))));
   const { key, asc } = db.sort;
-  const value = (x) => key.startsWith("gw:") ? x.gw_xp[Number(key.slice(3))] : x[key];
+  const value = (x) => key.startsWith("gw:") ? x.gw_xp[Number(key.slice(3))] : totals.get(x.id)[key] ?? x[key];
   return rows.sort((a, b) => {
     const va = value(a), vb = value(b);
     const cmp = typeof va === "string" ? va.localeCompare(vb) : va - vb;
@@ -589,17 +610,25 @@ function renderPlayers() {
   const rows = filteredPlayers();
   const d = db.data;
   const odds = d.odds[0] === d.odds[1] && d.odds[1] ? ` · bookmaker odds for all ${d.odds[1]} matches` : "";
+  const shown = shownGws();
+  const span = shown.length === d.gws.length
+    ? `GW${d.gw}–GW${d.gw + d.horizon - 1}`
+    : shown.map((i) => `GW${d.gws[i]}`).join(", ");
   $("#db-caption").textContent =
-    `${rows.length} of ${d.players.length} players · projections for GW${d.gw}–GW${d.gw + d.horizon - 1}${odds}. Click a column to sort.`;
+    `${rows.length} of ${d.players.length} players · projections for ${span}${odds}. Click a column to sort.`;
+  $("#db-gws").innerHTML = d.gws.map((g) =>
+    `<button type="button" data-gw="${g}" class="${db.hiddenGws.has(g) ? "" : "active"}" aria-pressed="${!db.hiddenGws.has(g)}">GW${g}</button>`).join("");
   const { key, asc } = db.sort;
-  const cols = [...BASE_COLS, ...d.gws.map((g, i) => [`gw:${i}`, `GW${g}`, "gw"])];
+  const eye = (g) => shown.length > 1
+    ? `<button type="button" class="gw-eye" data-hide="${g}" title="Hide GW${g}" aria-label="Hide GW${g}">${EYE_ICON}</button>` : "";
+  const cols = [...BASE_COLS, ...shown.map((i) => [`gw:${i}`, `GW${d.gws[i]}${eye(d.gws[i])}`, "gw"])];
   const fixturesIn = (x, g) => x.fixtures.filter((f) => f.gw === g);
 
   $("#db-table").innerHTML = `
     <thead><tr>${cols.map(([k, label, kind]) =>
       `<th data-key="${k}" class="${kind === "gw" ? "gw" : kind ? "num" : ""} ${k === key ? "sorted" + (asc ? " asc" : "") : ""}">${label}</th>`
     ).join("")}</tr></thead>
-    <tbody>${rows.length ? rows.map((x) => `
+    <tbody>${rows.length ? rows.map((x) => ({ x, t: shownTotals(x, shown) })).map(({ x, t }) => `
       <tr class="${db.mine.has(x.id) ? "mine" : ""}">
         <td><div class="pl" data-player="${x.id}" title="Click to change his values for all ${d.horizon} gameweeks">${face(x)}<div>
           <div class="pl-name">${esc(x.name)}${statusDot(x)}${db.mine.has(x.id) ? `<span class="mine-badge">MINE</span>` : ""}${overrides[allKey(x.id)] ? `<span class="all-badge" title="You've changed his values for all gameweeks">EDITED</span>` : ""}</div>
@@ -608,16 +637,22 @@ function renderPlayers() {
         <td class="num">${f1(x.form)}</td>
         <td class="num">${f1(x.ppg)}</td>
         <td class="num">${f1(x.selected)}%</td>
-        <td class="num"><b>${f1(x.xp)}</b></td>
-        <td class="num">${f1(x.xp_gw)}</td>
-        <td class="num" title="Expected points per £1m over GW${d.gw}–GW${d.gw + d.horizon - 1}">${x.xppm.toFixed(2)}</td>
-        ${d.gws.map((g, i) => gwCell(x.gw_xp[i], fixturesIn(x, g), x.id, g)).join("")}
+        <td class="num"><b>${f1(t.xp)}</b></td>
+        <td class="num">${f1(t.xp_gw)}</td>
+        <td class="num" title="Expected points per £1m over ${span}">${t.xppm.toFixed(2)}</td>
+        ${shown.map((i) => gwCell(x.gw_xp[i], fixturesIn(x, d.gws[i]), x.id, d.gws[i])).join("")}
       </tr>`).join("")
       : `<tr><td colspan="${cols.length}" class="muted" style="text-align:center;padding:30px">No players match these filters.</td></tr>`}
     </tbody>`;
 }
 
+$("#db-gws").addEventListener("click", (e) => {
+  const chip = e.target.closest("button[data-gw]");
+  if (chip) toggleGw(Number(chip.dataset.gw));
+});
 $("#db-table").addEventListener("click", (e) => {
+  const hide = e.target.closest("button[data-hide]");
+  if (hide) { e.stopPropagation(); toggleGw(Number(hide.dataset.hide)); return; }   // not a sort
   const th = e.target.closest("th[data-key]");
   if (!th) return;
   const k = th.dataset.key;
