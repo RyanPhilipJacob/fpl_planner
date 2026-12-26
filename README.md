@@ -75,7 +75,7 @@ Each player's **xP** is their projected total over the planning window (default:
 
 ```
 GK  = appearance + P(60+) × 4 × P(CS) − conceded + E(⌊saves / 3⌋) + bonus
-DEF = appearance + P(60+) × 4 × P(CS) − conceded + (m/90) × A × (6 × xG/90 + 3 × xA/90) + DC + bonus − cards
+DEF = appearance + P(60+) × 4 × P(CS) − conceded + (m/90) × A × (6 × xG/90 + 3 × xA/90) + DC + bonus
 MID = appearance + (m/90) × A × (5 × xG/90 + 3 × xA/90) + P(60+) × P(CS) × 1 + DC + bonus − cards
 FWD = appearance + (m/90) × A × (4 × xG/90 + 3 × xA/90) + DC + bonus − cards
 ```
@@ -100,8 +100,8 @@ FWD = appearance + (m/90) × A × (4 × xG/90 + 3 × xA/90) + DC + bonus − car
   - **Opponent**: the saves it has forced this season ÷ the saves its xG should have forced. Some teams shoot a lot from distance and keep keepers busy.
   - **Keeper**: the saves he has made ÷ the saves an average keeper would have made from the xG he faced, over this season and last. Comparing with the xG he faced means a leaky defence isn't counted twice.
 - **Bonus**: bonus points per 90 × m/90, and × A for midfielders and forwards, who get more of it in easier matches. Keepers get nearly all of theirs in clean sheets, so they have two rates, one for games with a clean sheet (this season and last) and one for games without, weighted by P(CS).
-- **cards**: 1 point per yellow card, his yellow cards per 90 × m/90, for outfield players. His rate is pulled toward the position average by 1,000 minutes, because a few games say little about cards. Red cards aren't counted.
-- **Small samples**: every per-90 rate (xG, xA, defensive contributions) is pulled toward the position average as if the player had also played 180 minutes at that average. A player back from injury with one 90-minute game is mostly average; a regular with 1,200 minutes is barely affected. Bonus is pulled harder, by 500 minutes, because runs of bonus points mostly don't last.
+- **cards**: 1 point per yellow card, his yellow cards per 90 × m/90, for midfielders and forwards. His rate is pulled toward the position average by 1,000 minutes, because a few games say little about cards. Red cards aren't counted.
+- **Small samples**: every per-90 rate (xG, xA, defensive contributions, bonus) is pulled toward the position average as if the player had also played 180 minutes at that average. A player back from injury with one 90-minute game is mostly average; a regular with 1,200 minutes is barely affected. For midfielders and forwards, bonus is pulled harder, by 500 minutes, because runs of bonus points mostly don't last.
 - **Keepers**: saves and bonus depend much more on the match than on the keeper, so their records are pulled toward average harder: 5,500 minutes for saves, 10,000 clean-sheet minutes for bonus, and 20 matches for the saves an opponent forces. These were tuned so the keeper order is close to a reference projection set, and checked against this season's results.
 
   Last season's totals are in `keepers.csv`. Run `python update_keepers.py` to rebuild it each season, or when a keeper with FPL history joins.

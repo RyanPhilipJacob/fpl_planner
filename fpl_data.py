@@ -37,8 +37,8 @@ PRIOR_MINUTES = 180
 # Yellow cards are rare enough that a few games say little, so they're pulled harder. This
 # did better than 180 or 500 on this season's results.
 CARDS_PRIOR = 1000
-# Outfield bonus: runs of bonus points mostly don't last. In GW7-16, midfielders and forwards
-# with a high rate were projected 0.81 a game at 180 minutes and got 0.50.
+# Bonus for midfielders and forwards: runs of bonus points mostly don't last. In GW7-16,
+# those with a high rate were projected 0.81 a game at 180 minutes and got 0.50.
 BONUS_PRIOR = 500
 # Keepers' saves and bonus depend far more on the match than on the keeper, so their own
 # records (this season and last) are pulled much harder toward average, and so is each
@@ -366,7 +366,7 @@ def project_points(players: pd.DataFrame, fixtures: pd.DataFrame, gws_played: in
       GK  = appearance + P(60+) * [4 * P(CS) - E(floor(GC / 2))]
             + E(floor(saves / 3)) + bonus
       DEF = appearance + P(60+) * [4 * P(CS) - E(floor(GC / 2))]
-            + (m/90) * A * (6 * xG/90 + 3 * xA/90) + DC + bonus - cards
+            + (m/90) * A * (6 * xG/90 + 3 * xA/90) + DC + bonus
       MID = appearance + (m/90) * A * (5 * xG/90 + 3 * xA/90) + P(60+) * P(CS) * 1 + DC + bonus - cards
       FWD = appearance + (m/90) * A * (4 * xG/90 + 3 * xA/90) + DC + bonus - cards
 
@@ -392,10 +392,11 @@ def project_points(players: pd.DataFrame, fixtures: pd.DataFrame, gws_played: in
     bonus      = bonus points per 90 x (m/90), x A for MID and FWD. For keepers the rate depends on the clean
                  sheet, since that's when they get bonus:
                  P(CS) x rate in clean sheets + (1 - P(CS)) x rate in other games
-    cards      = 1 point per yellow: yellow cards per 90 x (m/90), outfield only. Shrunk toward
+    cards      = 1 point per yellow: yellow cards per 90 x (m/90), MID and FWD only. Shrunk toward
                  the position average by CARDS_PRIOR.
     Per-90 rates (xG, xA, defensive contributions) are shrunk toward the position average
-    by PRIOR_MINUTES, so tiny samples don't dominate; bonus by BONUS_PRIOR. Keepers' records and `forced`
+    by PRIOR_MINUTES, so tiny samples don't dominate; so is bonus, but by
+    BONUS_PRIOR for MID and FWD. Keepers' records and `forced`
     have their own, stronger settings (KEEPER_SAVES_PRIOR and so on).
     Where `odds` has bookmaker figures for a fixture, they replace A, E(GC) and P(CS) for
     that fixture (see fixture_terms).
@@ -410,6 +411,7 @@ def project_points(players: pd.DataFrame, fixtures: pd.DataFrame, gws_played: in
     gws = max(gws_played, 1)
     pos = df["position"]
     keeper = pos == "GKP"
+    attacker = pos.isin(["MID", "FWD"])
 
     chance = df["chance_of_playing_next_round"]
     available = df["status"].isin(["a", "d"])
@@ -447,12 +449,12 @@ def project_points(players: pd.DataFrame, fixtures: pd.DataFrame, gws_played: in
     for col in ("expected_goals_per_90", "expected_assists_per_90",
                 "defensive_contribution_per_90", "bonus_per_90"):
         prior = (df[col] * mins).groupby(pos).sum() / mins.groupby(pos).sum()
-        weight = BONUS_PRIOR if col == "bonus_per_90" else PRIOR_MINUTES
+        weight = np.where(attacker & (col == "bonus_per_90"), BONUS_PRIOR, PRIOR_MINUTES)
         df[col] = (df[col] * mins + pos.map(prior) * weight) / (mins + weight)
 
     df["cards_per_90"] = ((df["yellow_cards"] + pos.map(
         df["yellow_cards"].groupby(pos).sum() / mins.groupby(pos).sum()) * CARDS_PRIOR)
-        / (mins + CARDS_PRIOR) * 90).where(~keeper, 0.0)
+        / (mins + CARDS_PRIOR) * 90).where(attacker, 0.0)
 
     # --- Keepers ---------------------------------------------------------------------
     gk = df[keeper]
@@ -522,8 +524,7 @@ def project_points(players: pd.DataFrame, fixtures: pd.DataFrame, gws_played: in
     df["s90"] = (team("saves") * skill).fillna(0.0)
     df["dc_threshold"] = threshold
     # Bonus follows goals and assists, so MID and FWD get more of it in easier matches.
-    # Defenders don't: scaling theirs by clean-sheet chance did worse on real results.
-    df["b90"] = df["bonus_per_90"] * df["attack_factor"].where(pos.isin(["MID", "FWD"]), df["n_fixtures"])
+    df["b90"] = df["bonus_per_90"] * df["attack_factor"].where(attacker, df["n_fixtures"])
     df["bcs90"] = df["b90"] + df["bonus_cs_per_90"] - df["bonus_per_90"]
 
     # Goals conceded count against him for as long as he's on the pitch, with no 60-minute
