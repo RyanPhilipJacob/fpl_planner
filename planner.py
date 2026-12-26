@@ -56,10 +56,11 @@ def load_player_data(horizon: int = 5, refresh: bool = False) -> PlayerData:
     odds = fpl_data.load_odds(bootstrap)
     history = fpl_data.fetch_match_history(bootstrap, all_fixtures, refresh)
     profile = fpl_data.minutes_profile(history)
-    keepers = {"forced": fpl_data.saves_forced(history), "last_season": fpl_data.load_keepers()}
+    extra = {"forced": fpl_data.saves_forced(history), "last_season": fpl_data.load_keepers(),
+             "attackers": fpl_data.load_attackers()}
     base, played = fpl_data.load_players(bootstrap), fpl_data.finished_gameweeks(bootstrap)
     overrides = fpl_data.load_overrides(base)
-    players = fpl_data.project_points(base, fixtures, played, odds, profile, **keepers)
+    players = fpl_data.project_points(base, fixtures, played, odds, profile, **extra)
     # The projection is a sum over fixtures, so projecting one match at a time splits the
     # total exactly. `slot` numbers a team's matches within a gameweek (0, and 1 in a
     # double gameweek). Manual minutes overrides apply per gameweek, so the total is the
@@ -71,7 +72,7 @@ def load_player_data(horizon: int = 5, refresh: bool = False) -> PlayerData:
     details = []
     for (g, slot), fx in fixtures.groupby(["gw", "slot"]):
         p = fpl_data.project_points(base, fx, played, odds, profile,
-                                    overrides[overrides["gw"] == g], **keepers)
+                                    overrides[overrides["gw"] == g], **extra)
         gw_xp[g] += p["xp"].to_numpy()
         playing = p["n_fixtures"] > 0          # only players whose team plays in this slot
         details.append(pd.DataFrame({

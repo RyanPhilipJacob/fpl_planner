@@ -38,7 +38,7 @@ app = FastAPI(title="FPL Player Database API")
 
 def model_key() -> str:
     files = [Path(fpl_data.__file__), Path(planner.__file__), fpl_data.ODDS_PATH,
-             fpl_data.OVERRIDES_PATH, fpl_data.KEEPERS_PATH]
+             fpl_data.OVERRIDES_PATH, fpl_data.KEEPERS_PATH, fpl_data.ATTACKERS_PATH]
     return hashlib.sha256(b"".join(f.read_bytes() for f in files if f.exists())).hexdigest()[:12]
 
 

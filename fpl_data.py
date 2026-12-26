@@ -19,6 +19,8 @@ ODDS_PATH = Path(__file__).parent / "odds.csv"   # optional bookmaker odds per f
 OVERRIDES_PATH = Path(__file__).parent / "overrides.csv"  # optional manual minutes per gameweek
 KEEPERS_PATH = Path(__file__).parent / "keepers.csv"      # keepers' totals from last season
 KEEPER_TOTALS = ["minutes", "saves", "xgc", "clean_sheets", "bonus"]
+ATTACKERS_PATH = Path(__file__).parent / "attackers.csv"  # midfielders' and forwards'
+ATTACKER_TOTALS = ["minutes", "xg", "xa", "bonus"]
 CACHE_TTL_SECONDS = 60 * 60  # refresh at most hourly
 POSITIONS = {1: "GKP", 2: "DEF", 3: "MID", 4: "FWD"}
 HOME_ADJ, AWAY_ADJ = 1.05, 0.95   # small home/away tweak to attacking output
@@ -34,6 +36,13 @@ DC_THRESHOLD = {"DEF": 10, "MID": 12, "FWD": 12}
 # this many minutes at that average, so a one-match sample can't make a star. 180 (two
 # full matches) barely moves regulars; it was the best fit to a reference projection set.
 PRIOR_MINUTES = 180
+# Half a season can't tell a hot streak from a good player, so midfielders' and forwards'
+# xG, xA and bonus also count last season, each minute worth this much of one from now.
+# In GW6-16 this beat using this season alone.
+LAST_SEASON_WEIGHT = 0.5
+# Outfielders' minutes: a match this many matches ago counts half as much as the latest.
+# In GW6-16 this predicted minutes better than counting the whole season equally.
+MINUTES_HALF_LIFE = 3
 # Keepers' saves and bonus depend far more on the match than on the keeper, so their own
 # records (this season and last) are pulled much harder toward average, and so is each
 # opponent's record of forcing saves. Tuned to the keeper order of a reference projection
@@ -83,7 +92,8 @@ def fetch_fixtures(refresh: bool = False) -> list[dict]:
 
 def fetch_match_history(bootstrap: dict, fixtures: list[dict], refresh: bool = False) -> pd.DataFrame:
     """Minutes, clean sheet, bonus and saves for every player in every finished fixture of
-    his team, and who it was against (blank if he has changed club since).
+    his team, who it was against (blank if he has changed club since), and whether he's a
+    keeper.
 
     One row per (player, fixture), from the per-gameweek live endpoint: one request per
     gameweek, and gameweeks FPL has checked are cached for good. A player is listed for
@@ -94,6 +104,7 @@ def fetch_match_history(bootstrap: dict, fixtures: list[dict], refresh: bool = F
     gws = sorted({f["event"] for f in fixtures if f["id"] in finished and f["event"]})
     sides = {f["id"]: (f["team_h"], f["team_a"]) for f in fixtures}
     club = {el["id"]: el["team"] for el in bootstrap["elements"]}
+    keepers = {el["id"] for el in bootstrap["elements"] if POSITIONS[el["element_type"]] == "GKP"}
     rows = []
     for gw in gws:
         live = _live(gw, gw in checked, refresh)
@@ -107,9 +118,10 @@ def fetch_match_history(bootstrap: dict, fixtures: list[dict], refresh: bool = F
                     stat = {s["identifier"]: s["value"] for s in ex["stats"]}
                     rows.append((el["id"], gw, ex["fixture"], stat.get("minutes", 0),
                                  stat.get("clean_sheets", 0), stat.get("bonus", 0), saves,
-                                 {home: away, away: home}.get(club.get(el["id"]))))
+                                 {home: away, away: home}.get(club.get(el["id"])),
+                                 el["id"] in keepers))
     return pd.DataFrame(rows, columns=["id", "gw", "fixture", "minutes", "clean_sheet", "bonus",
-                                       "saves", "opp"])
+                                       "saves", "opp", "keeper"])
 
 
 def saves_forced(history: pd.DataFrame) -> pd.DataFrame:
@@ -118,12 +130,20 @@ def saves_forced(history: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame({"matches": against["fixture"].nunique(), "saves": against["saves"].sum()})
 
 
-def load_keepers(path: Path = KEEPERS_PATH) -> pd.DataFrame:
-    """Keepers' totals from last season, by FPL's permanent player code. Keepers who
-    weren't in the league aren't listed. Written by update_keepers.py."""
+def load_last_season(path: Path, totals: list[str]) -> pd.DataFrame:
+    """Players' totals from last season, by FPL's permanent player code. Players who
+    weren't in the league aren't listed. Written by update_last_season.py."""
     if not path.exists():
-        return pd.DataFrame(columns=KEEPER_TOTALS, dtype=float)
-    return pd.read_csv(path).set_index("code")[KEEPER_TOTALS].astype(float)
+        return pd.DataFrame(columns=totals, dtype=float)
+    return pd.read_csv(path).set_index("code")[totals].astype(float)
+
+
+def load_keepers() -> pd.DataFrame:
+    return load_last_season(KEEPERS_PATH, KEEPER_TOTALS)
+
+
+def load_attackers() -> pd.DataFrame:
+    return load_last_season(ATTACKERS_PATH, ATTACKER_TOTALS)
 
 
 def recent_points(bootstrap: dict, n: int = 6, refresh: bool = False) -> tuple[list[int], pd.DataFrame]:
@@ -154,6 +174,9 @@ def minutes_profile(history: pd.DataFrame, min_injury_run: int = 3) -> pd.DataFr
     `min_injury_run`+ missed games that he came back from (injuries) aren't counted. Single
     missed games are (rotation, unused substitute), and so is a run he hasn't come back
     from yet, since he may simply have lost his place.
+
+    For outfielders, recent games count more in the first three (see MINUTES_HALF_LIFE).
+    Keepers rarely rotate, so all their games count the same.
     """
     out = {}
     for pid, g in history.sort_values(["gw", "fixture"]).groupby("id"):
@@ -170,10 +193,12 @@ def minutes_profile(history: pd.DataFrame, min_injury_run: int = 3) -> pd.DataFr
             run = []
             kept.append(m)
         kept += run                      # current absence: always counts
-        apps = [m for m in kept if m > 0]
-        if apps:
-            out[pid] = (len(apps) / len(kept), sum(m >= 60 for m in apps) / len(apps),
-                        sum(apps) / len(apps), len(kept))
+        if any(kept):
+            m = np.array(kept, dtype=float)
+            ago = np.arange(len(m))[::-1]
+            w = np.ones(len(m)) if g["keeper"].iloc[0] else 0.5 ** (ago / MINUTES_HALF_LIFE)
+            played = w[m > 0].sum()
+            out[pid] = (played / w.sum(), w[m >= 60].sum() / played, (w * m).sum() / played, len(m))
     profile = pd.DataFrame.from_dict(
         out, orient="index", columns=["involvement", "p60", "app_minutes", "games_counted"])
     clean = history["clean_sheet"] > 0
@@ -352,7 +377,8 @@ def project_points(players: pd.DataFrame, fixtures: pd.DataFrame, gws_played: in
                    profile: pd.DataFrame | None = None,
                    overrides: pd.DataFrame | None = None,
                    forced: pd.DataFrame | None = None,
-                   last_season: pd.DataFrame | None = None) -> pd.DataFrame:
+                   last_season: pd.DataFrame | None = None,
+                   attackers: pd.DataFrame | None = None) -> pd.DataFrame:
     """Projected total points over the fixture window, in column `xp`.
 
     Per fixture, summed over the window (double gameweeks count twice, blanks zero):
@@ -387,7 +413,8 @@ def project_points(players: pd.DataFrame, fixtures: pd.DataFrame, gws_played: in
                  sheet, since that's when they get bonus:
                  P(CS) x rate in clean sheets + (1 - P(CS)) x rate in other games
     Per-90 rates (xG, xA, defensive contributions, bonus) are shrunk toward the position
-    average by PRIOR_MINUTES, so tiny samples don't dominate. Keepers' records and `forced`
+    average by PRIOR_MINUTES, so tiny samples don't dominate. For MID and FWD, xG,
+    xA and bonus also count last season at LAST_SEASON_WEIGHT. Keepers' records and `forced`
     have their own, stronger settings (KEEPER_SAVES_PRIOR and so on).
     Where `odds` has bookmaker figures for a fixture, they replace A, E(GC) and P(CS) for
     that fixture (see fixture_terms).
@@ -397,6 +424,7 @@ def project_points(players: pd.DataFrame, fixtures: pd.DataFrame, gws_played: in
                  minutes, and he reaches 60 if minutes >= 60. Pass one gameweek's rows.
     forced     = saves each team has forced (see saves_forced); without it all are average.
     last_season = keepers' totals from last season (see load_keepers), optional.
+    attackers  = midfielders' and forwards' (see load_attackers), optional.
     """
     df = players.copy()
     gws = max(gws_played, 1)
@@ -436,10 +464,16 @@ def project_points(players: pd.DataFrame, fixtures: pd.DataFrame, gws_played: in
     # --- Per-90 rates, shrunk toward the position average ----------------------------
     mins = df["minutes"]
     df["bonus_per_90"] = (df["bonus"] / mins.where(mins > 0) * 90).fillna(0.0)
-    for col in ("expected_goals_per_90", "expected_assists_per_90",
-                "defensive_contribution_per_90", "bonus_per_90"):
+    if attackers is None:
+        attackers = pd.DataFrame(columns=ATTACKER_TOTALS, dtype=float)
+    before = (attackers.reindex(df["code"]).fillna(0.0).set_axis(df.index)
+              .where(pos.isin(["MID", "FWD"]), 0.0) * LAST_SEASON_WEIGHT)
+    for col, total in (("expected_goals_per_90", "xg"), ("expected_assists_per_90", "xa"),
+                       ("defensive_contribution_per_90", None), ("bonus_per_90", "bonus")):
         prior = (df[col] * mins).groupby(pos).sum() / mins.groupby(pos).sum()
-        df[col] = (df[col] * mins + pos.map(prior) * PRIOR_MINUTES) / (mins + PRIOR_MINUTES)
+        extra, extra_mins = (before[total] * 90, before["minutes"]) if total else (0.0, 0.0)
+        df[col] = ((df[col] * mins + extra + pos.map(prior) * PRIOR_MINUTES)
+                   / (mins + extra_mins + PRIOR_MINUTES))
 
     # --- Keepers ---------------------------------------------------------------------
     gk = df[keeper]
@@ -566,7 +600,8 @@ if __name__ == "__main__":
     history = fetch_match_history(b, fx)
     players = project_points(load_players(b), fixture_table(fx, gw, 5), finished_gameweeks(b),
                              load_odds(b), minutes_profile(history),
-                             forced=saves_forced(history), last_season=load_keepers())
+                             forced=saves_forced(history), last_season=load_keepers(),
+                             attackers=load_attackers())
     print(f"Loaded {len(players)} players; next gameweek GW{gw}\n")
     print(players.sort_values("xp", ascending=False)
           [["web_name", "team_name", "position", "price", "form", "points_per_game", "xp"]]
