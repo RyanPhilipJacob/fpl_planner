@@ -119,7 +119,7 @@ function matchValues(player, f, ov = mergedOv(player.id, f)) {
   const saves = pos === "GKP" ? pp * expectedFullSets(k.s90 * am / 90, 3) : 0;
   const bonus = (k.b90 + v.cs * (k.bcs90 - k.b90)) * m / 90;   // keepers get most of theirs in clean sheets
   v.xp = 2 * p60 + (pp - p60) + attack + p60 * CS_PTS[pos] * v.cs - conceded
-    + DC_PTS * (v.dc ?? 0) + saves + bonus;
+    + DC_PTS * (v.dc ?? 0) + saves + bonus - k.y90 * m / 90;   // y90: yellow cards per 90
   return v;
 }
 
