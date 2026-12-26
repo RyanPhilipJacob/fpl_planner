@@ -81,8 +81,7 @@ def match_details(data: planner.PlayerData) -> dict[tuple[int, int, int], dict]:
         "cs": num(r.cs, 3), "dc": num(r.dc),
         # Inputs for recomputing this match's xP in the browser when the user overrides.
         "in": {"pp": num(r.pp), "p60": num(r.p60), "am": num(r.am, 2), "g90": num(r.g90),
-               "a90": num(r.a90), "b90": num(r.b90), "bcs90": num(r.bcs90), "y90": num(r.y90),
-               "s90": num(r.s90), "dc90": num(r.dc90),
+               "a90": num(r.a90), "b90": num(r.b90), "bcs90": num(r.bcs90), "s90": num(r.s90), "dc90": num(r.dc90),
                "thr": None if pd.isna(r.thr) else int(r.thr), "lam": num(r.lam)},
     } for r in data.detail.itertuples()}
 

@@ -82,8 +82,8 @@ def load_player_data(horizon: int = 5, refresh: bool = False) -> PlayerData:
             # Inputs the website needs to recompute xP when the user overrides a value.
             "pp": p.loc[playing, "p_play"], "p60": p.loc[playing, "p60"],
             "am": p.loc[playing, "app_minutes"], "g90": p.loc[playing, "g90"],
-            "a90": p.loc[playing, "a90"], "b90": p.loc[playing, "b90"],
-            "bcs90": p.loc[playing, "bcs90"], "y90": p.loc[playing, "cards_per_90"],
+            "a90": p.loc[playing, "a90"], "b90": p.loc[playing, "bonus_per_90"],
+            "bcs90": p.loc[playing, "bonus_cs_per_90"],
             "s90": p.loc[playing, "s90"], "dc90": p.loc[playing, "defensive_contribution_per_90"],
             "thr": p.loc[playing, "dc_threshold"], "lam": p.loc[playing, "exp_conceded"],
             "xp": p.loc[playing, "xp"]}))

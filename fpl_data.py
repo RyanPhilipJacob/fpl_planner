@@ -34,12 +34,6 @@ DC_THRESHOLD = {"DEF": 10, "MID": 12, "FWD": 12}
 # this many minutes at that average, so a one-match sample can't make a star. 180 (two
 # full matches) barely moves regulars; it was the best fit to a reference projection set.
 PRIOR_MINUTES = 180
-# Yellow cards are rare enough that a few games say little, so they're pulled harder. This
-# did better than 180 or 500 on this season's results.
-CARDS_PRIOR = 1000
-# Bonus for midfielders and forwards: runs of bonus points mostly don't last. In GW7-16,
-# those with a high rate were projected 0.81 a game at 180 minutes and got 0.50.
-BONUS_PRIOR = 500
 # Keepers' saves and bonus depend far more on the match than on the keeper, so their own
 # records (this season and last) are pulled much harder toward average, and so is each
 # opponent's record of forcing saves. Tuned to the keeper order of a reference projection
@@ -209,7 +203,7 @@ def load_players(bootstrap: dict) -> pd.DataFrame:
         "chance_of_playing_next_round", "selected_by_percent",
         "starts", "bonus", "expected_goals", "expected_goals_per_90",
         "expected_assists_per_90", "expected_goals_conceded", "saves",
-        "defensive_contribution_per_90", "yellow_cards",
+        "defensive_contribution_per_90",
     ]].copy()
     for col in ("points_per_game", "form", "selected_by_percent", "expected_goals",
                 "expected_goals_per_90", "expected_assists_per_90", "expected_goals_conceded",
@@ -367,8 +361,8 @@ def project_points(players: pd.DataFrame, fixtures: pd.DataFrame, gws_played: in
             + E(floor(saves / 3)) + bonus
       DEF = appearance + P(60+) * [4 * P(CS) - E(floor(GC / 2))]
             + (m/90) * A * (6 * xG/90 + 3 * xA/90) + DC + bonus
-      MID = appearance + (m/90) * A * (5 * xG/90 + 3 * xA/90) + P(60+) * P(CS) * 1 + DC + bonus - cards
-      FWD = appearance + (m/90) * A * (4 * xG/90 + 3 * xA/90) + DC + bonus - cards
+      MID = appearance + (m/90) * A * (5 * xG/90 + 3 * xA/90) + P(60+) * P(CS) * 1 + DC + bonus
+      FWD = appearance + (m/90) * A * (4 * xG/90 + 3 * xA/90) + DC + bonus
 
     m          = expected minutes = P(plays) * average minutes per appearance
     P(plays)   = availability * involvement (share of his team's games he plays in)
@@ -389,14 +383,11 @@ def project_points(players: pd.DataFrame, fixtures: pd.DataFrame, gws_played: in
                  keeper   = saves he has made / saves an average keeper would have made from
                             the xG he has faced, this season and last
                  Only full sets of 3 score.
-    bonus      = bonus points per 90 x (m/90), x A for MID and FWD. For keepers the rate depends on the clean
+    bonus      = bonus points per 90 x (m/90). For keepers the rate depends on the clean
                  sheet, since that's when they get bonus:
                  P(CS) x rate in clean sheets + (1 - P(CS)) x rate in other games
-    cards      = 1 point per yellow: yellow cards per 90 x (m/90), MID and FWD only. Shrunk toward
-                 the position average by CARDS_PRIOR.
-    Per-90 rates (xG, xA, defensive contributions) are shrunk toward the position average
-    by PRIOR_MINUTES, so tiny samples don't dominate; so is bonus, but by
-    BONUS_PRIOR for MID and FWD. Keepers' records and `forced`
+    Per-90 rates (xG, xA, defensive contributions, bonus) are shrunk toward the position
+    average by PRIOR_MINUTES, so tiny samples don't dominate. Keepers' records and `forced`
     have their own, stronger settings (KEEPER_SAVES_PRIOR and so on).
     Where `odds` has bookmaker figures for a fixture, they replace A, E(GC) and P(CS) for
     that fixture (see fixture_terms).
@@ -411,7 +402,6 @@ def project_points(players: pd.DataFrame, fixtures: pd.DataFrame, gws_played: in
     gws = max(gws_played, 1)
     pos = df["position"]
     keeper = pos == "GKP"
-    attacker = pos.isin(["MID", "FWD"])
 
     chance = df["chance_of_playing_next_round"]
     available = df["status"].isin(["a", "d"])
@@ -449,12 +439,7 @@ def project_points(players: pd.DataFrame, fixtures: pd.DataFrame, gws_played: in
     for col in ("expected_goals_per_90", "expected_assists_per_90",
                 "defensive_contribution_per_90", "bonus_per_90"):
         prior = (df[col] * mins).groupby(pos).sum() / mins.groupby(pos).sum()
-        weight = np.where(attacker & (col == "bonus_per_90"), BONUS_PRIOR, PRIOR_MINUTES)
-        df[col] = (df[col] * mins + pos.map(prior) * weight) / (mins + weight)
-
-    df["cards_per_90"] = ((df["yellow_cards"] + pos.map(
-        df["yellow_cards"].groupby(pos).sum() / mins.groupby(pos).sum()) * CARDS_PRIOR)
-        / (mins + CARDS_PRIOR) * 90).where(attacker, 0.0)
+        df[col] = (df[col] * mins + pos.map(prior) * PRIOR_MINUTES) / (mins + PRIOR_MINUTES)
 
     # --- Keepers ---------------------------------------------------------------------
     gk = df[keeper]
@@ -523,9 +508,6 @@ def project_points(players: pd.DataFrame, fixtures: pd.DataFrame, gws_played: in
     df["a90"] = (df["expected_assists_per_90"] * df["attack_factor"]).where(outfield, 0.0)
     df["s90"] = (team("saves") * skill).fillna(0.0)
     df["dc_threshold"] = threshold
-    # Bonus follows goals and assists, so MID and FWD get more of it in easier matches.
-    df["b90"] = df["bonus_per_90"] * df["attack_factor"].where(attacker, df["n_fixtures"])
-    df["bcs90"] = df["b90"] + df["bonus_cs_per_90"] - df["bonus_per_90"]
 
     # Goals conceded count against him for as long as he's on the pitch, with no 60-minute
     # rule. Worked out match by match: only full sets of 2 cost a point.
@@ -537,13 +519,12 @@ def project_points(players: pd.DataFrame, fixtures: pd.DataFrame, gws_played: in
     each = gk[["id", "team"]].assign(share=skill * df["app_minutes"] / 90).merge(matches, on="team")
     save_pts = expected_full_sets(each["share"] * each["saves"], 3)
     saves = p_play * df["id"].map(save_pts.groupby(each["id"]).sum()).fillna(0.0)
-    bonus = m90 * (df["b90"]
+    bonus = m90 * (df["n_fixtures"] * df["bonus_per_90"]
                    + df["cs_chance"] * (df["bonus_cs_per_90"] - df["bonus_per_90"]))
 
     df["xp"] = (df["n_fixtures"] * (appearance + dc)
                 + m90 * attack90 * df["attack_factor"]
-                + defence + saves + bonus
-                - df["n_fixtures"] * m90 * df["cards_per_90"]).round(2)
+                + defence + saves + bonus).round(2)
     return df
 
 
