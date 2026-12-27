@@ -261,23 +261,34 @@ def teams(response: Response):
     }
 
 
+FORM_TTL = 60  # seconds; the cards follow the gameweek being played
 _form_cache: tuple[float, dict] | None = None
+_form_lock = threading.Lock()
 
 
 @app.get("/api/form")
 def form(response: Response):
-    """The most in-form players in each position: FPL points over the last 6 finished
-    gameweeks, with the points in each of those gameweeks."""
+    """The most in-form players in each position: FPL points over each player's last 6
+    gameweeks, including the one being played once his club's match is over."""
     global _form_cache
-    response.headers["Cache-Control"] = "public, max-age=0, s-maxage=900, stale-while-revalidate=3600"
-    if _form_cache and time.time() - _form_cache[0] < CACHE_TTL:
-        return _form_cache[1]
-    try:
-        data = player_data(HORIZON)
-        bootstrap = fpl_data.fetch_bootstrap()
-        gws, pts = fpl_data.recent_points(bootstrap)
-    except requests.RequestException as e:
-        raise HTTPException(502, f"Couldn't load data from the FPL API: {e}")
+    response.headers["Cache-Control"] = "public, max-age=0, s-maxage=60, stale-while-revalidate=300"
+    with _form_lock:
+        if _form_cache and time.time() - _form_cache[0] < FORM_TTL:
+            return _form_cache[1]
+        try:
+            body = form_json()
+        except requests.RequestException as e:
+            if _form_cache:   # FPL goes down for updates; keep showing the last answer
+                return _form_cache[1]
+            raise HTTPException(502, f"Couldn't load data from the FPL API: {e}")
+        _form_cache = (time.time(), body)
+        return body
+
+
+def form_json() -> dict:
+    data = player_data(HORIZON)
+    bootstrap = fpl_data.fetch_bootstrap()
+    pts = fpl_data.recent_points(bootstrap)
     p = data.players.set_index("id")
     clubs = {t["short_name"]: t for t in bootstrap["teams"]}
     pts = pts[pts.index.isin(p.index)]
@@ -290,10 +301,9 @@ def form(response: Response):
                      "team_code": int(clubs[p.at[i, "team_name"]]["code"]),
                      "pos": pos, "code": int(p.at[i, "code"]),
                      "price": round(float(p.at[i, "price"]), 1),
-                     "points": [int(x) for x in pts.loc[i]], "total": int(total[i])} for i in ids]
-    body = {"gws": gws, "positions": out}
-    _form_cache = (time.time(), body)
-    return body
+                     "gws": [int(g) for g in pts.columns[pts.loc[i].notna()]],
+                     "points": [int(x) for x in pts.loc[i].dropna()], "total": int(total[i])} for i in ids]
+    return {"positions": out}
 
 
 @app.get("/api/health")

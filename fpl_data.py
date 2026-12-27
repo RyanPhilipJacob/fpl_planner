@@ -22,6 +22,7 @@ KEEPER_TOTALS = ["minutes", "saves", "xgc", "clean_sheets", "bonus"]
 ATTACKERS_PATH = Path(__file__).parent / "attackers.csv"  # midfielders' and forwards'
 ATTACKER_TOTALS = ["minutes", "xg", "xa", "bonus"]
 CACHE_TTL_SECONDS = 60 * 60  # refresh at most hourly
+LIVE_TTL_SECONDS = 2 * 60    # points in a gameweek that is still being played
 POSITIONS = {1: "GKP", 2: "DEF", 3: "MID", 4: "FWD"}
 HOME_ADJ, AWAY_ADJ = 1.05, 0.95   # small home/away tweak to attacking output
 
@@ -146,19 +147,34 @@ def load_attackers() -> pd.DataFrame:
     return load_last_season(ATTACKERS_PATH, ATTACKER_TOTALS)
 
 
-def recent_points(bootstrap: dict, n: int = 6, refresh: bool = False) -> tuple[list[int], pd.DataFrame]:
-    """FPL points for every player in each of the last `n` finished gameweeks.
+def recent_points(bootstrap: dict, n: int = 6) -> pd.DataFrame:
+    """FPL points for every player in each of his last `n` gameweeks: one row per player id,
+    one column per gameweek, NaN where a gameweek doesn't count for him.
 
-    Returns (gameweeks, table) where table has one row per player id and one column per
-    gameweek. Reads the same per-gameweek live endpoint (and cache) as fetch_match_history.
+    The gameweek being played counts for a player once his club has finished a match in it,
+    and replaces his oldest one. So everyone is compared over `n` gameweeks, whether his
+    club plays first or last.
     """
     checked = {ev["id"] for ev in bootstrap["events"] if ev["data_checked"]}
     gws = sorted(ev["id"] for ev in bootstrap["events"] if ev["finished"])[-n:]
+    now = next((ev["id"] for ev in bootstrap["events"]
+                if ev["is_current"] and not ev["finished"]), None)
     cols = {}
-    for gw in gws:
-        live = _live(gw, gw in checked, refresh)
+    for gw in gws + ([now] if now else []):
+        # Kept apart from _live's hourly copy, which the projections read.
+        live = (_live(gw, True) if gw in checked else
+                _get(f"event/{gw}/live/", f"live_{gw}_now.json", ttl=LIVE_TTL_SECONDS))
         cols[gw] = {el["id"]: el["stats"]["total_points"] for el in live["elements"]}
-    return gws, pd.DataFrame(cols).fillna(0).astype(int)
+    pts = pd.DataFrame(cols).fillna(0).astype(float)
+    if now:
+        fixtures = _get(f"fixtures/?event={now}", "fixtures_now.json", ttl=LIVE_TTL_SECONDS)
+        done = {f[side] for f in fixtures if f["event"] == now and f["finished_provisional"]
+                for side in ("team_h", "team_a")}
+        counts = pts.index.isin([el["id"] for el in bootstrap["elements"] if el["team"] in done])
+        pts.loc[~counts, now] = np.nan
+        if len(gws) == n:
+            pts.loc[counts, gws[0]] = np.nan
+    return pts
 
 
 def minutes_profile(history: pd.DataFrame, min_injury_run: int = 3) -> pd.DataFrame:

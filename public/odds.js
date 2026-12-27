@@ -410,7 +410,7 @@ function takeTurns(card) {
   let on = 0;
   const show = () => [names, media].forEach((els) => els.forEach((el, i) => el.classList.toggle("on", i === on)));
   show();
-  setInterval(() => {
+  return setInterval(() => {
     on = (on + 1) % media.length;
     const video = media[on].querySelector("video[autoplay]");
     if (video && !card.classList.contains("off-screen")) { video.currentTime = 0; video.play().catch(() => {}); }   // start his celebration from the top
@@ -424,23 +424,32 @@ const clipWatcher = new IntersectionObserver((entries) => entries.forEach(({ tar
   target.querySelectorAll("video[autoplay]").forEach((v) => isIntersecting ? v.play().catch(() => {}) : v.pause());
 }));
 
+// Drawn again only when a card's player, points or clip changes, so clips aren't cut off.
+const FORM_REFRESH_MS = 2 * 60e3;
+const formTurns = new Map(), formShown = new Map();
+
 async function loadFormStats() {
   let d, clips;
   try { [d, clips] = await Promise.all([api("/api/form"), loadClips()]); } catch { return; }  // placeholders stay
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const range = `GW${d.gws[0]}–GW${d.gws.at(-1)}`;
   for (const card of $$(".form-stat")) {
     const all = d.positions[card.dataset.pos] || [];
     const p = all[0];
     if (!p) continue;
+    // Level on points: they share the card and take turns on it.
+    const tied = all.filter((x) => x.total === p.total).slice(0, 3);
+    const ranges = new Set(tied.map((x) => `GW${x.gws[0]}–GW${x.gws.at(-1)}`));
+    const range = ranges.size === 1 ? [...ranges][0] : "last 6 gameweeks";
+    const shown = JSON.stringify([range, tied.map((x) => [x.id, x.team, x.total, clips[x.code]])]);
+    if (formShown.get(card) === shown) continue;
+    formShown.set(card, shown);
+    clearInterval(formTurns.get(card));
     const badge = (x) => crest({ short: x.team, name: x.team_name, code: x.team_code }, "crest-xs");
     const clip = (x) => clips[x.code] ? `<video class="form-stat-clip" src="/celebrations/${encodeURIComponent(clips[x.code])}"
           muted loop playsinline ${still ? 'preload="metadata"' : "autoplay"} aria-hidden="true"
           onerror="clipFailed(this)"></video>` : "";
     const label = `Most in-form ${card.dataset.pos === "GKP" ? "GK" : card.dataset.pos} · ${range}`;
 
-    // Level on points: they share the card and take turns on it.
-    const tied = all.filter((x) => x.total === p.total).slice(0, 3);
     card.classList.toggle("is-tie", tied.length > 1);
     if (tied.length > 1) {
       card.classList.remove("has-clip");
@@ -451,7 +460,8 @@ async function loadFormStats() {
         <span class="form-stat-pts"><b data-pts>0</b> pts each</span>
         <div class="form-tie-media">${tied.map((x) => `<div class="${clips[x.code] ? "has-clip" : ""}">${face(x, "face-xl")}${clip(x)}</div>`).join("")}</div>`;
       countUp(card.querySelector("[data-pts]"), p.total);
-      takeTurns(card);
+      formTurns.set(card, takeTurns(card));
+      watchClips(card);
       continue;
     }
     card.innerHTML = `
@@ -463,9 +473,24 @@ async function loadFormStats() {
       ${clip(p)}`;
     card.classList.toggle("has-clip", !!clips[p.code]);
     countUp(card.querySelector("[data-pts]"), p.total);
+    watchClips(card);
   }
 }
-loadFormStats().then(() => $$(".form-stat").forEach((card) => clipWatcher.observe(card)));
+// The watcher reports a card when it starts watching it, so this also covers a new clip.
+function watchClips(card) {
+  clipWatcher.unobserve(card);
+  clipWatcher.observe(card);
+}
+loadFormStats();
+// Keep up with the matches while the page is open, and catch up when its tab is shown again.
+let formLoaded = Date.now();
+function refreshForm() {
+  if (document.hidden || Date.now() - formLoaded < FORM_REFRESH_MS - 1e3) return;
+  formLoaded = Date.now();
+  loadFormStats();
+}
+setInterval(refreshForm, FORM_REFRESH_MS);
+document.addEventListener("visibilitychange", refreshForm);
 
 // Tap a team on a touch screen to play its badge animation once (hover does it with a mouse).
 const MORPH_MS = 2800;   // keep in step with the badge-out / mascot-in animations in style.css
