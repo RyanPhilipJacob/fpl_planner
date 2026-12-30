@@ -510,9 +510,35 @@ input[type="range"]:focus-visible { outline: 2px solid var(--green); outline-off
   border-radius: 9px; background: rgba(255, 181, 71, .08); border: 1px solid rgba(255, 181, 71, .3); font-size: 13px;
   animation: rise .35s var(--ease);
 }
-.ovr-bar #ovr-count { color: var(--amber); font-weight: 700; }
+.ovr-bar #ovr-count {
+  padding: 0; border: 0; background: none; color: var(--amber); font-weight: 700;
+  text-decoration: underline; text-decoration-color: rgba(255, 181, 71, .45); text-underline-offset: 3px; transition: color .15s;
+}
+.ovr-bar #ovr-count:hover { color: var(--text); text-decoration-color: currentColor; }
 .ovr-bar .muted { margin: 0; }
 .ovr-bar .btn-link { padding: 0; margin-left: auto; }
+/* All overrides pop-up */
+.ovr-pop {
+  width: min(640px, calc(100vw - 24px)); max-height: min(720px, calc(100dvh - 32px)); padding: 0; overflow: hidden;
+  color: var(--text); background: var(--surface-solid); border: 1px solid var(--line-strong); border-radius: var(--radius);
+  box-shadow: 0 30px 80px -10px rgba(0, 0, 0, .8);
+}
+.ovr-pop[open] { display: flex; flex-direction: column; animation: pop .16s var(--ease); }
+.ovr-pop::backdrop { background: rgba(3, 5, 12, .72); }
+.ovr-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 20px; border-bottom: 1px solid var(--line-strong); }
+.ovr-head h2 { margin: 0; font-size: 24px; }
+.ovr-list { min-height: 0; padding: 0 20px 8px; overflow-y: auto; overscroll-behavior: contain; }
+.ovr-player { padding: 14px 0; }
+.ovr-player + .ovr-player { border-top: 1px solid var(--line-strong); }
+.ovr-who { display: flex; align-items: center; gap: 8px; font-size: 15px; }
+.ovr-who .muted { margin: 0; font-size: 12px; }
+.ovr-item { margin-top: 12px; }
+.ovr-line { display: flex; align-items: baseline; gap: 12px; font-size: 13px; }
+.ovr-xp { margin-left: auto; color: var(--muted); font-variant-numeric: tabular-nums; }
+.ovr-xp b { color: var(--green); }
+.ovr-line .btn-link { padding: 0; }
+.ovr-item .ed-grid { grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); }
+.ovr-item .ed-grid input:not(:placeholder-shown) { color: var(--amber); font-weight: 700; }
 
 /* ---------- Buttons ---------- */
 .btn-load {

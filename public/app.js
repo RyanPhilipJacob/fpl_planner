@@ -145,7 +145,7 @@ function applyAllOverrides() {
   db.data.players.forEach(applyOverrides);
   const n = Object.keys(overrides).length;
   $("#ovr-bar").hidden = n === 0;
-  $("#ovr-count").textContent = `${n} override${n === 1 ? "" : "s"} active`;
+  $("#ovr-count").textContent = $("#ovr-title").textContent = `${n} override${n === 1 ? "" : "s"} active`;
 }
 
 // One cell per gameweek: the player's xP, shaded brighter for a better gameweek, with the
@@ -312,20 +312,22 @@ function fieldInputs(player, f, key, current, model) {
   }).join("")}</div>`;
 }
 
+// The model's average per match over the window: the grey values for "all gameweeks".
+function windowModel(player) {
+  const vals = player.fixtures.filter((f) => f.in).map((f) => matchValues(player, f, {}));
+  return Object.fromEntries(FIELDS.map((k) => {
+    const xs = vals.map((v) => v[k]).filter((x) => x != null);
+    return [k, xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null];
+  }));
+}
+
 function renderEditor() {
   const { player, gw, mode } = editing;
   const matches = editorMatches();
   let body;
   if (mode === "all") {
-    // Placeholders: the model's average per match over the window.
-    const vals = matches.map((f) => matchValues(player, f, {}));
-    const avg = {};
-    for (const k of FIELDS) {
-      const xs = vals.map((v) => v[k]).filter((x) => x != null);
-      avg[k] = xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null;
-    }
     body = `<div class="tip-match">Every match, GW${db.data.gws[0]}–GW${db.data.gws.at(-1)}</div>` +
-      fieldInputs(player, matches[0], allKey(player.id), overrides[allKey(player.id)] || {}, avg) +
+      fieldInputs(player, matches[0], allKey(player.id), overrides[allKey(player.id)] || {}, windowModel(player)) +
       `<p class="ed-hint">Applies to every match in the next ${db.data.horizon} gameweeks; grey values are the model's average per match. xMins keeps each fixture's xG and xA difference; typing xG or xA sets that exact value for every match. A value set for a single gameweek still wins for that gameweek.</p>`;
   } else {
     const base = overrides[allKey(player.id)] || {};
@@ -370,9 +372,7 @@ function commitEditor(typed) {
     if (typed[key] && Object.keys(typed[key]).length) overrides[key] = typed[key]; else delete overrides[key];
   }
   closeEditor();
-  applyAllOverrides();
-  renderPlayers();
-  renderBudgetResults();
+  overridesChanged();
 }
 
 editor.addEventListener("input", updateEditorPreview);
@@ -394,6 +394,103 @@ editor.addEventListener("click", (e) => {
   if (act === "cancel") closeEditor();
 });
 editor.addEventListener("keydown", (e) => { if (e.key === "Escape") closeEditor(); });
+
+// ---------- All overrides (click "7 overrides active") ----------------------------------------
+// Every override in one list, by player. Changes apply as soon as a box is left.
+
+const ovrPop = $("#ovr-pop"), ovrList = $("#ovr-list");
+
+// What an override key points at: the player and, unless it covers all gameweeks, the match.
+function ovTarget(key) {
+  const [pid, gw, slot] = key.split(":");
+  const player = db.byId.get(Number(pid)), all = gw === "all";
+  const matches = (player?.fixtures || []).filter((f) => f.in && (all || (f.gw === Number(gw) && f.slot === Number(slot))));
+  return { player, gw, all, matches };
+}
+
+// The grey values, and his xP by the model alone and with the overrides.
+function ovNumbers({ player, all, matches }) {
+  const sum = (ov) => matches.reduce((t, f) => t + matchValues(player, f, ov?.(f)).xp, 0);
+  return {
+    model: all ? windowModel(player) : matchValues(player, matches[0], overrides[allKey(player.id)] || {}),
+    xp: `${f1(sum(() => ({})))} → <b>${f1(sum())}</b> xP`,
+  };
+}
+
+function renderOvrPop() {
+  const byPlayer = new Map();
+  for (const key of Object.keys(overrides)) {
+    const pid = Number(key.split(":")[0]);
+    byPlayer.set(pid, [...(byPlayer.get(pid) || []), key]);
+  }
+  // By name; players who have left the game go last.
+  const name = (pid) => db.byId.get(pid)?.name ?? "";
+  const order = (key) => { const [, gw, slot] = key.split(":"); return gw === "all" ? -1 : Number(gw) * 10 + Number(slot); };
+  ovrList.innerHTML = [...byPlayer].sort((a, b) => !name(a[0]) - !name(b[0]) || name(a[0]).localeCompare(name(b[0]))).map(([pid, keys]) => {
+    const p = db.byId.get(pid);
+    return `<section class="ovr-player">
+      <div class="ovr-who">${p ? `${face(p, "face-sm")}<b>${esc(p.name)}</b><span class="pos pos-${p.pos}">${POS_LABEL[p.pos]}</span><span class="muted">${esc(p.team)}</span>`
+        : `<b>Player no longer in the game</b>`}</div>
+      ${keys.sort((a, b) => order(a) - order(b)).map((key) => {
+        const t = ovTarget(key), f = t.matches[0];
+        const n = f && ovNumbers(t);
+        const label = t.all ? `All ${db.data.horizon} GWs` : `GW${t.gw}${f ? ` · ${esc(f.opp)} (${f.home ? "H" : "A"})` : ""}`;
+        return `<div class="ovr-item" data-ov="${key}">
+          <div class="ovr-line"><b>${label}</b><span class="ovr-xp">${n ? n.xp : "No match to apply to"}</span>
+            <button type="button" class="btn-link" data-remove aria-label="Remove ${esc(p?.name ?? "")} ${label}">Remove</button></div>
+          ${n ? fieldInputs(t.player, f, key, overrides[key], n.model) : ""}
+        </div>`;
+      }).join("")}
+    </section>`;
+  }).join("");
+}
+
+// Refresh the numbers in place, so the box you've moved on to keeps its focus.
+function refreshOvrPop() {
+  for (const item of $$(".ovr-item", ovrList)) {
+    const t = ovTarget(item.dataset.ov);
+    if (!t.matches.length) continue;
+    const n = ovNumbers(t);
+    $(".ovr-xp", item).innerHTML = n.xp;
+    for (const input of $$("input", item)) {
+      const v = n.model[input.dataset.field];
+      input.placeholder = v == null ? "" : EDIT_FIELDS[input.dataset.field].show(v);
+    }
+  }
+}
+
+function overridesChanged() {
+  applyAllOverrides();
+  renderPlayers();
+  renderBudgetResults();
+}
+
+ovrList.addEventListener("change", (e) => {
+  const { key, field } = e.target.dataset;
+  if (!key) return;
+  const F = EDIT_FIELDS[field], raw = e.target.value.trim();
+  const next = { ...overrides[key] };
+  if (raw === "" || isNaN(Number(raw))) delete next[field]; else next[field] = F.read(Number(raw));
+  e.target.value = next[field] == null ? "" : F.show(next[field]);
+  if (Object.keys(next).length) overrides[key] = next; else delete overrides[key];   // all boxes empty: back to the model
+  overridesChanged();
+  refreshOvrPop();
+});
+ovrList.addEventListener("click", (e) => {
+  if (!e.target.closest("[data-remove]")) return;
+  delete overrides[e.target.closest("[data-ov]").dataset.ov];
+  overridesChanged();
+  if (Object.keys(overrides).length) renderOvrPop(); else ovrPop.close();
+});
+$("#ovr-count").addEventListener("click", () => {
+  closeEditor();
+  renderOvrPop();
+  ovrPop.showModal();
+  ovrList.scrollTop = 0;
+});
+$("#ovr-close").addEventListener("click", () => ovrPop.close());
+// Pressing the backdrop closes it; a drag that starts in a box and ends outside doesn't.
+ovrPop.addEventListener("pointerdown", (e) => { if (e.target === ovrPop) ovrPop.close(); });
 
 const table = document.getElementById("db-table");
 table.addEventListener("mousemove", (e) => {
@@ -827,9 +924,7 @@ $("#myteam-only").addEventListener("change", (e) => {
 });
 $("#ovr-reset").addEventListener("click", () => {
   overrides = {};
-  applyAllOverrides();
-  renderPlayers();
-  renderBudgetResults();
+  overridesChanged();
 });
 $("#myteam-clear").addEventListener("click", () => {
   db.mine = new Set();

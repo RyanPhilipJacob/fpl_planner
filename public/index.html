@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/style.css?v=36">
+  <link rel="stylesheet" href="/style.css?v=37">
 </head>
 <body>
   <div class="bg" aria-hidden="true">
@@ -142,7 +142,7 @@
       </form>
 
       <div class="ovr-bar" id="ovr-bar" hidden>
-        <span id="ovr-count"></span>
+        <button type="button" id="ovr-count" aria-haspopup="dialog" title="See and edit your overrides"></button>
         <span class="muted">· edited cells have a corner mark · click a gameweek cell to edit it, or a player's name to change all gameweeks</span>
         <button class="btn-link" type="button" id="ovr-reset">Reset all</button>
       </div>
@@ -224,12 +224,20 @@
     </section>
   </div>
 
+  <dialog class="ovr-pop" id="ovr-pop" aria-labelledby="ovr-title">
+    <div class="ovr-head">
+      <h2 id="ovr-title"></h2>
+      <button type="button" class="btn-ghost-sm" id="ovr-close">Done</button>
+    </div>
+    <div class="ovr-list" id="ovr-list"></div>
+  </dialog>
+
   <footer class="footer">
     <img class="signature sm" src="/signature.svg" alt="" width="250" height="120">
     <span>Data from the official FPL API · Clean sheet and goal odds from Solio FPL</span>
   </footer>
 
-  <script src="/app.js?v=30"></script>
+  <script src="/app.js?v=31"></script>
   <script src="/odds.js?v=20"></script>
 </body>
 </html>
